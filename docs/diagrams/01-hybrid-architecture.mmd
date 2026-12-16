@@ -1,0 +1,36 @@
+flowchart TB
+    subgraph Warga_Devices["Perangkat Warga & Pengurus"]
+        ANDROID["Android Native App (Kotlin + Compose + Room/SQLCipher)"]
+        WEB["Next.js Web / PWA (Core Admin & Online Siaga)"]
+    end
+
+    subgraph Offline_Local["Jalur Offline Lokal (Tanpa Internet)"]
+        BLE["BLE Discovery & Micro-SOS Beacon"]
+        WFD["Wi-Fi Direct (Opus/UDP PTT + TLS/TCP Chat & SOS)"]
+        BRIDGE["Bridge / Relay Node (Store-and-Forward + Online Gateway)"]
+    end
+
+    subgraph Cloud_Infra["Infrastruktur Cloud Rukunin"]
+        NGINX["Nginx Reverse Proxy + TLS 1.3"]
+        API["FastAPI Modular Monolith (Core + Siaga)"]
+        WS["WebSocket Gateway (/api/v1/siaga/ws)"]
+        SFU["WebRTC SFU (LiveKit / mediasoup) + coturn"]
+        REDIS["Redis (Pub/Sub, Floor Lock, Presence, Rate Limit)"]
+        PG[("PostgreSQL (Core + siaga_* + RLS)")]
+        FCM["Firebase Cloud Messaging (FCM)"]
+    end
+
+    ANDROID <-->|"Wi-Fi Direct / BLE"| Offline_Local
+    BRIDGE -->|"Seluler 4G/5G"| NGINX
+    ANDROID <-->|"HTTPS REST + WSS"| NGINX
+    ANDROID <-->|"DTLS-SRTP Audio"| SFU
+    WEB <-->|"HTTPS REST + WSS"| NGINX
+    NGINX --> API
+    NGINX --> WS
+    API --> PG
+    API --> REDIS
+    API --> FCM
+    API --> SFU
+    WS <--> REDIS
+    WS --> PG
+    FCM --> ANDROID

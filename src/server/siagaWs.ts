@@ -1,0 +1,700 @@
+import crypto from 'crypto';
+import type http from 'http';
+import { WebSocket, WebSocketServer } from 'ws';
+import { and, desc, eq } from 'drizzle-orm';
+import { resolveUserFromToken } from '../middleware/auth.ts';
+import { db } from '../db/index.ts';
+import {
+  memberships,
+  siagaAuditLogs,
+  siagaChannels,
+  siagaDevices,
+  siagaGroupMembers,
+  siagaGroups,
+  siagaPttSessions,
+  siagaSessions,
+  tenants,
+} from '../db/schema.ts';
+
+interface AuthenticatedClient {
+  ws: WebSocket;
+  connectionId: string;
+  userId: string;
+  fullName: string;
+  tenantId: string;
+  role: string;
+  deviceId: string | null;
+  sessionId: string | null;
+  groupIds: Set<string>;
+  connectedAt: number;
+}
+
+export interface ActivePttFloor {
+  tenantId: string;
+  groupId: string;
+  channelId: string;
+  pttSessionId: string;
+  clientSessionId: string;
+  speakerUserId: string;
+  speakerName: string;
+  speakerDeviceId: string | null;
+  priority: 'normal' | 'urgent' | 'emergency';
+  startedAt: number;
+  expiresAt: number;
+  maxDurationSec: number;
+  timer: NodeJS.Timeout;
+}
+
+const clientsById = new Map<string, AuthenticatedClient>();
+const floorByChannelId = new Map<string, ActivePttFloor>();
+
+function sendEnvelope(ws: WebSocket, event: string, tenantId: string, data: Record<string, unknown>) {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  ws.send(
+    JSON.stringify({
+      event,
+      event_id: crypto.randomUUID(),
+      tenant_id: tenantId,
+      sent_at: new Date().toISOString(),
+      data,
+    }),
+  );
+}
+
+export function broadcastToSiagaTenant(
+  tenantId: string,
+  event: string,
+  data: Record<string, unknown>,
+  excludeConnectionId?: string,
+) {
+  for (const client of clientsById.values()) {
+    if (client.tenantId !== tenantId) continue;
+    if (excludeConnectionId && client.connectionId === excludeConnectionId) continue;
+    sendEnvelope(client.ws, event, tenantId, data);
+  }
+}
+
+export function broadcastToSiagaGroup(
+  tenantId: string,
+  groupId: string,
+  event: string,
+  data: Record<string, unknown>,
+  excludeConnectionId?: string,
+) {
+  for (const client of clientsById.values()) {
+    if (client.tenantId !== tenantId) continue;
+    if (!client.groupIds.has(groupId) && client.role !== 'rt_chair') continue;
+    if (excludeConnectionId && client.connectionId === excludeConnectionId) continue;
+    sendEnvelope(client.ws, event, tenantId, data);
+  }
+}
+
+export function refreshClientGroupsForUser(tenantId: string, userId: string, groupId: string, add: boolean) {
+  for (const client of clientsById.values()) {
+    if (client.tenantId === tenantId && client.userId === userId) {
+      if (add) {
+        client.groupIds.add(groupId);
+      } else {
+        client.groupIds.delete(groupId);
+      }
+    }
+  }
+}
+
+export function getOnlineUsersForTenant(tenantId: string): Array<{
+  userId: string;
+  fullName: string;
+  deviceId: string | null;
+  connectedAt: string;
+}> {
+  const seen = new Map<
+    string,
+    { userId: string; fullName: string; deviceId: string | null; connectedAt: string }
+  >();
+  for (const client of clientsById.values()) {
+    if (client.tenantId !== tenantId) continue;
+    if (!seen.has(client.userId)) {
+      seen.set(client.userId, {
+        userId: client.userId,
+        fullName: client.fullName,
+        deviceId: client.deviceId,
+        connectedAt: new Date(client.connectedAt).toISOString(),
+      });
+    }
+  }
+  return Array.from(seen.values());
+}
+
+export function getActiveFloorSnapshot(tenantId: string, channelId?: string) {
+  const items: Array<{
+    channelId: string;
+    groupId: string;
+    pttSessionId: string;
+    speakerUserId: string;
+    speakerName: string;
+    priority: string;
+    startedAt: string;
+    expiresAt: string;
+    maxDurationSec: number;
+  }> = [];
+
+  for (const floor of floorByChannelId.values()) {
+    if (floor.tenantId !== tenantId) continue;
+    if (channelId && floor.channelId !== channelId) continue;
+    items.push({
+      channelId: floor.channelId,
+      groupId: floor.groupId,
+      pttSessionId: floor.pttSessionId,
+      speakerUserId: floor.speakerUserId,
+      speakerName: floor.speakerName,
+      priority: floor.priority,
+      startedAt: new Date(floor.startedAt).toISOString(),
+      expiresAt: new Date(floor.expiresAt).toISOString(),
+      maxDurationSec: floor.maxDurationSec,
+    });
+  }
+  return items;
+}
+
+export async function releasePttFloor(
+  channelId: string,
+  reason: 'released' | 'max_duration' | 'preempted_sos' | 'timeout' | 'disconnected',
+  expectedUserId?: string,
+): Promise<boolean> {
+  const active = floorByChannelId.get(channelId);
+  if (!active) return false;
+  if (expectedUserId && active.speakerUserId !== expectedUserId) return false;
+
+  clearTimeout(active.timer);
+  floorByChannelId.delete(channelId);
+
+  const endedAt = new Date();
+  const durationMs = Math.max(0, endedAt.getTime() - active.startedAt);
+
+  try {
+    await db
+      .update(siagaPttSessions)
+      .set({
+        endedAt,
+        durationMs,
+        terminationReason: reason,
+      })
+      .where(
+        and(eq(siagaPttSessions.id, active.pttSessionId), eq(siagaPttSessions.tenantId, active.tenantId)),
+      );
+  } catch (err) {
+    console.error('Failed to close PTT session in DB:', err);
+  }
+
+  broadcastToSiagaGroup(active.tenantId, active.groupId, 'ptt.stopped', {
+    ptt_session_id: active.pttSessionId,
+    channel_id: active.channelId,
+    group_id: active.groupId,
+    speaker_user_id: active.speakerUserId,
+    speaker_name: active.speakerName,
+    duration_ms: durationMs,
+    termination_reason: reason,
+  });
+
+  return true;
+}
+
+export async function requestPttFloor(params: {
+  tenantId: string;
+  userId: string;
+  fullName: string;
+  role: string;
+  deviceId: string | null;
+  groupId: string;
+  channelId: string;
+  priority: 'normal' | 'urgent' | 'emergency';
+  clientSessionId?: string;
+}): Promise<
+  | { granted: true; floor: ActivePttFloor }
+  | { granted: false; reason: string; currentSpeakerName?: string; currentSpeakerUserId?: string }
+> {
+  const { tenantId, userId, fullName, role, deviceId, groupId, channelId, priority } = params;
+
+  const [group] = await db
+    .select()
+    .from(siagaGroups)
+    .where(and(eq(siagaGroups.id, groupId), eq(siagaGroups.tenantId, tenantId), eq(siagaGroups.isActive, true)))
+    .limit(1);
+
+  if (!group) {
+    return { granted: false, reason: 'GROUP_NOT_FOUND' };
+  }
+
+  const [channel] = await db
+    .select()
+    .from(siagaChannels)
+    .where(
+      and(
+        eq(siagaChannels.id, channelId),
+        eq(siagaChannels.groupId, groupId),
+        eq(siagaChannels.tenantId, tenantId),
+        eq(siagaChannels.isActive, true),
+      ),
+    )
+    .limit(1);
+
+  if (!channel) {
+    return { granted: false, reason: 'CHANNEL_NOT_FOUND' };
+  }
+
+  const [member] = await db
+    .select()
+    .from(siagaGroupMembers)
+    .where(
+      and(
+        eq(siagaGroupMembers.tenantId, tenantId),
+        eq(siagaGroupMembers.groupId, groupId),
+        eq(siagaGroupMembers.userId, userId),
+        eq(siagaGroupMembers.status, 'active'),
+      ),
+    )
+    .limit(1);
+
+  if (!member && role !== 'rt_chair') {
+    return { granted: false, reason: 'NOT_GROUP_MEMBER' };
+  }
+
+  if (member && (member.isMutedByAdmin || !member.canPtt || member.groupRole === 'listener_only')) {
+    return { granted: false, reason: 'PTT_MUTED_OR_FORBIDDEN' };
+  }
+
+  const canOverride =
+    role === 'rt_chair' ||
+    Boolean(member?.canOverridePtt) ||
+    member?.groupRole === 'group_admin' ||
+    member?.groupRole === 'coordinator';
+
+  const existing = floorByChannelId.get(channelId);
+  if (existing) {
+    if (existing.speakerUserId === userId) {
+      return { granted: true, floor: existing };
+    }
+    const isEmergencyPreempt = priority === 'emergency' && existing.priority !== 'emergency' && canOverride;
+    if (!isEmergencyPreempt) {
+      return {
+        granted: false,
+        reason: 'CHANNEL_BUSY',
+        currentSpeakerName: existing.speakerName,
+        currentSpeakerUserId: existing.speakerUserId,
+      };
+    }
+    await releasePttFloor(channelId, 'preempted_sos');
+  }
+
+  const maxDurationSec = Math.min(60, Math.max(10, group.pttMaxDurationSec || 30));
+  const startedAt = Date.now();
+  const expiresAt = startedAt + maxDurationSec * 1000;
+  const clientSessionId = params.clientSessionId || crypto.randomUUID();
+
+  const [inserted] = await db
+    .insert(siagaPttSessions)
+    .values({
+      tenantId,
+      groupId,
+      channelId,
+      speakerUserId: userId,
+      speakerDeviceId: deviceId,
+      clientSessionId,
+      transportMode: 'sfu_online',
+      priority: priority === 'emergency' && canOverride ? 'emergency' : priority === 'urgent' ? 'urgent' : 'normal',
+      startedAt: new Date(startedAt),
+    })
+    .returning();
+
+  const timer = setTimeout(() => {
+    void releasePttFloor(channelId, 'max_duration');
+  }, maxDurationSec * 1000);
+
+  const floor: ActivePttFloor = {
+    tenantId,
+    groupId,
+    channelId,
+    pttSessionId: inserted.id,
+    clientSessionId,
+    speakerUserId: userId,
+    speakerName: fullName,
+    speakerDeviceId: deviceId,
+    priority: inserted.priority as 'normal' | 'urgent' | 'emergency',
+    startedAt,
+    expiresAt,
+    maxDurationSec,
+    timer,
+  };
+
+  floorByChannelId.set(channelId, floor);
+
+  broadcastToSiagaGroup(tenantId, groupId, 'ptt.started', {
+    ptt_session_id: floor.pttSessionId,
+    channel_id: channelId,
+    group_id: groupId,
+    speaker_user_id: userId,
+    speaker_name: fullName,
+    priority: floor.priority,
+    max_duration_sec: maxDurationSec,
+    expires_at: new Date(expiresAt).toISOString(),
+  });
+
+  return { granted: true, floor };
+}
+
+export function attachSiagaWebSocketServer(httpServer: http.Server) {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    try {
+      const parsed = new URL(req.url || '/', 'http://localhost');
+      if (parsed.pathname !== '/api/v1/siaga/ws') {
+        return; // Let Vite or other handlers handle other paths (e.g. /)
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit('connection', ws, req);
+      });
+    } catch {
+      socket.destroy();
+    }
+  });
+
+  wss.on('connection', (ws) => {
+    let client: AuthenticatedClient | null = null;
+
+    const authTimeout = setTimeout(() => {
+      if (!client && ws.readyState === WebSocket.OPEN) {
+        ws.close(4001, 'Authentication timeout');
+      }
+    }, 10000);
+
+    ws.on('message', async (raw) => {
+      try {
+        const text = typeof raw === 'string' ? raw : raw.toString('utf8');
+        const msg = JSON.parse(text) as { event?: string; data?: Record<string, unknown> };
+        const event = msg?.event;
+        const data = msg?.data ?? {};
+
+        if (!client) {
+          if (event !== 'auth') {
+            ws.close(4002, 'Authentication required');
+            return;
+          }
+          const token = typeof data.token === 'string' ? data.token.trim() : '';
+          const requestedTenantId =
+            typeof data.tenantId === 'string'
+              ? data.tenantId.trim()
+              : typeof data.tenant_id === 'string'
+                ? data.tenant_id.trim()
+                : '';
+          const deviceUuid =
+            typeof data.deviceUuid === 'string'
+              ? data.deviceUuid.trim()
+              : typeof data.device_uuid === 'string'
+                ? data.device_uuid.trim()
+                : '';
+
+          if (!token) {
+            ws.close(4003, 'Missing token');
+            return;
+          }
+
+          const resolved = await resolveUserFromToken(token);
+          const dbUser = resolved?.dbUser;
+
+          if (!dbUser || !dbUser.isActive) {
+            ws.close(4003, 'User inactive');
+            return;
+          }
+
+          const userMemberships = await db
+            .select({
+              membershipId: memberships.id,
+              tenantId: memberships.tenantId,
+              role: memberships.role,
+              tenantStatus: tenants.status,
+            })
+            .from(memberships)
+            .innerJoin(tenants, eq(memberships.tenantId, tenants.id))
+            .where(and(eq(memberships.userId, dbUser.id), eq(memberships.status, 'active')))
+            .orderBy(desc(memberships.joinedAt));
+
+          const activeMembership = requestedTenantId
+            ? userMemberships.find((m) => m.tenantId === requestedTenantId)
+            : userMemberships[0];
+
+          if (!activeMembership || activeMembership.tenantStatus === 'suspended') {
+            ws.close(4003, 'Tenant access denied');
+            return;
+          }
+
+          const tenantId = activeMembership.tenantId;
+          const groupRows = await db
+            .select({ groupId: siagaGroupMembers.groupId })
+            .from(siagaGroupMembers)
+            .where(
+              and(
+                eq(siagaGroupMembers.tenantId, tenantId),
+                eq(siagaGroupMembers.userId, dbUser.id),
+                eq(siagaGroupMembers.status, 'active'),
+              ),
+            );
+
+          if (groupRows.length === 0) {
+            const [defaultGroup] = await db
+              .select({ id: siagaGroups.id })
+              .from(siagaGroups)
+              .where(and(eq(siagaGroups.tenantId, tenantId), eq(siagaGroups.isActive, true)))
+              .orderBy(desc(siagaGroups.isDefault), siagaGroups.createdAt)
+              .limit(1);
+
+            if (defaultGroup) {
+              await db
+                .insert(siagaGroupMembers)
+                .values({
+                  tenantId,
+                  groupId: defaultGroup.id,
+                  userId: dbUser.id,
+                  membershipId: activeMembership.membershipId,
+                  groupRole:
+                    activeMembership.role === 'rt_chair'
+                      ? 'group_admin'
+                      : activeMembership.role === 'staff'
+                        ? 'coordinator'
+                        : 'member',
+                  canPtt: true,
+                  canSendSos: true,
+                  canShareLocation: true,
+                  canActAsBridge: activeMembership.role === 'rt_chair' || activeMembership.role === 'staff',
+                  canOverridePtt: activeMembership.role === 'rt_chair' || activeMembership.role === 'staff',
+                  status: 'active',
+                })
+                .onConflictDoNothing();
+              groupRows.push({ groupId: defaultGroup.id });
+            }
+          }
+
+          let deviceId: string | null = null;
+          let sessionId: string | null = null;
+          const connectionId = crypto.randomUUID();
+
+          if (deviceUuid) {
+            const [dev] = await db
+              .select()
+              .from(siagaDevices)
+              .where(
+                and(
+                  eq(siagaDevices.tenantId, tenantId),
+                  eq(siagaDevices.userId, dbUser.id),
+                  eq(siagaDevices.deviceUuid, deviceUuid),
+                  eq(siagaDevices.trustStatus, 'trusted'),
+                ),
+              )
+              .limit(1);
+
+            if (dev) {
+              deviceId = dev.id;
+              await db
+                .update(siagaDevices)
+                .set({ lastSeenAt: new Date(), updatedAt: new Date() })
+                .where(eq(siagaDevices.id, dev.id));
+
+              const [sess] = await db
+                .insert(siagaSessions)
+                .values({
+                  tenantId,
+                  userId: dbUser.id,
+                  deviceId: dev.id,
+                  connectionMode: 'online_ws',
+                  wsConnectionId: connectionId,
+                  isActive: true,
+                })
+                .returning();
+              sessionId = sess.id;
+            }
+          }
+
+          clearTimeout(authTimeout);
+          client = {
+            ws,
+            connectionId,
+            userId: dbUser.id,
+            fullName: dbUser.fullName,
+            tenantId,
+            role: activeMembership.role,
+            deviceId,
+            sessionId,
+            groupIds: new Set(groupRows.map((g) => g.groupId)),
+            connectedAt: Date.now(),
+          };
+          clientsById.set(connectionId, client);
+
+          sendEnvelope(ws, 'auth.ok', tenantId, {
+            connection_id: connectionId,
+            user_id: dbUser.id,
+            online_users: getOnlineUsersForTenant(tenantId),
+            active_floors: getActiveFloorSnapshot(tenantId),
+          });
+
+          broadcastToSiagaTenant(
+            tenantId,
+            'device.connected',
+            {
+              user_id: dbUser.id,
+              full_name: dbUser.fullName,
+              device_id: deviceId,
+              connection_mode: 'online_ws',
+            },
+            connectionId,
+          );
+          return;
+        }
+
+        // Authenticated events
+        if (event === 'ping') {
+          sendEnvelope(ws, 'pong', client.tenantId, { ts: new Date().toISOString() });
+          if (client.sessionId) {
+            await db
+              .update(siagaSessions)
+              .set({ lastHeartbeatAt: new Date() })
+              .where(eq(siagaSessions.id, client.sessionId));
+          }
+          return;
+        }
+
+        if (event === 'ptt.request') {
+          const groupId = typeof data.group_id === 'string' ? data.group_id : '';
+          const channelId = typeof data.channel_id === 'string' ? data.channel_id : '';
+          const priority =
+            data.priority === 'emergency' || data.priority === 'urgent' ? data.priority : 'normal';
+          const clientSessionId =
+            typeof data.client_session_id === 'string' ? data.client_session_id : undefined;
+
+          const result = await requestPttFloor({
+            tenantId: client.tenantId,
+            userId: client.userId,
+            fullName: client.fullName,
+            role: client.role,
+            deviceId: client.deviceId,
+            groupId,
+            channelId,
+            priority,
+            clientSessionId,
+          });
+
+          if (result.granted) {
+            sendEnvelope(ws, 'ptt.granted', client.tenantId, {
+              ptt_session_id: result.floor.pttSessionId,
+              channel_id: channelId,
+              group_id: groupId,
+              speaker_user_id: client.userId,
+              max_duration_sec: result.floor.maxDurationSec,
+              expires_at: new Date(result.floor.expiresAt).toISOString(),
+            });
+          } else {
+            sendEnvelope(ws, 'ptt.denied', client.tenantId, {
+              channel_id: channelId,
+              reason: result.reason,
+              current_speaker_name: result.currentSpeakerName,
+              current_speaker_user_id: result.currentSpeakerUserId,
+            });
+          }
+          return;
+        }
+
+        if (event === 'ptt.audio_chunk') {
+          const channelId = typeof data.channel_id === 'string' ? data.channel_id : '';
+          const floor = floorByChannelId.get(channelId);
+          if (!floor || floor.tenantId !== client.tenantId || floor.speakerUserId !== client.userId) {
+            return;
+          }
+          const chunk = typeof data.chunk === 'string' ? data.chunk : '';
+          const mimeType = typeof data.mime_type === 'string' ? data.mime_type : 'audio/webm';
+          if (!chunk || chunk.length > 350000) return;
+
+          broadcastToSiagaGroup(
+            client.tenantId,
+            floor.groupId,
+            'ptt.audio_chunk',
+            {
+              channel_id: channelId,
+              ptt_session_id: floor.pttSessionId,
+              speaker_user_id: client.userId,
+              speaker_name: client.fullName,
+              mime_type: mimeType,
+              chunk,
+              seq: typeof data.seq === 'number' ? data.seq : 0,
+            },
+            client.connectionId,
+          );
+          return;
+        }
+
+        if (event === 'ptt.stopped') {
+          const channelId = typeof data.channel_id === 'string' ? data.channel_id : '';
+          await releasePttFloor(channelId, 'released', client.userId);
+          return;
+        }
+      } catch (err) {
+        console.error('Siaga WS message handling error:', err);
+        if (!client) {
+          ws.close(4003, 'Auth verification failed');
+        }
+      }
+    });
+
+    ws.on('close', async () => {
+      clearTimeout(authTimeout);
+      if (!client) return;
+      const closing = client;
+      clientsById.delete(closing.connectionId);
+
+      // Release any floor currently held by this disconnecting user
+      for (const [chId, floor] of floorByChannelId.entries()) {
+        if (floor.tenantId === closing.tenantId && floor.speakerUserId === closing.userId) {
+          await releasePttFloor(chId, 'disconnected', closing.userId);
+        }
+      }
+
+      if (closing.sessionId) {
+        try {
+          await db
+            .update(siagaSessions)
+            .set({ isActive: false, endedAt: new Date() })
+            .where(eq(siagaSessions.id, closing.sessionId));
+        } catch (err) {
+          console.error('Error closing siaga session:', err);
+        }
+      }
+
+      broadcastToSiagaTenant(closing.tenantId, 'device.disconnected', {
+        user_id: closing.userId,
+        full_name: closing.fullName,
+        device_id: closing.deviceId,
+        last_seen_at: new Date().toISOString(),
+      });
+    });
+  });
+
+  // Expose helper for audit verification
+  return {
+    wss,
+    logAuditSafe: async (
+      tenantId: string,
+      actorUserId: string | null,
+      action: string,
+      entityType: string,
+      entityId?: string,
+      metadata?: Record<string, unknown>,
+    ) => {
+      await db.insert(siagaAuditLogs).values({
+        tenantId,
+        actorUserId,
+        action,
+        entityType,
+        entityId: entityId ?? null,
+        metadataJson: metadata ?? null,
+      });
+    },
+  };
+}

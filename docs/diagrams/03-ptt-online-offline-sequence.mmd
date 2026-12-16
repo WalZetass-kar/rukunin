@@ -1,0 +1,24 @@
+sequenceDiagram
+    participant A as Android Pengirim
+    participant WS as FastAPI WS + Redis
+    participant SFU as WebRTC SFU
+    participant B as Peer / Penerima
+
+    rect rgb(245, 247, 244)
+        Note over A,B: Mode Online (SFU + Redis Floor Lock)
+        A->>WS: ptt.request (channel_id, priority)
+        WS-->>A: ptt.granted + sfu_token
+        A->>SFU: Publish Opus Track (DTLS-SRTP)
+        SFU-->>B: Fan-out Audio Stream
+        WS-->>B: ptt.started
+        A->>WS: ptt.stopped
+        WS-->>B: ptt.stopped
+    end
+
+    rect rgb(254, 243, 199)
+        Note over A,B: Mode Offline (Wi-Fi Direct + UDP Opus)
+        A->>B: BLE Discovery + Wi-Fi Direct Handshake (Offline Ticket)
+        A->>B: TCP LOCAL_PTT_FLOOR_REQ -> Grant
+        A->>B: UDP :49152 AEAD Opus Frames (20ms)
+        A->>B: TCP LOCAL_PTT_FLOOR_REL
+    end

@@ -1,0 +1,13 @@
+flowchart LR
+    DEV["HP Pengirim (ConnectionArbiter)"] --> CHK{"Cek Jalur Aktif"}
+    CHK -->|"Internet Stabil"| ONLINE["Online Path (WSS + SFU + REST)"]
+    CHK -->|"Offline + Peer Wi-Fi Direct"| OFFLINE["Offline Wi-Fi Direct + Tandai Sync"]
+    CHK -->|"Offline + Bridge Terdekat"| BRIDGE["Kirim Relay Envelope ke Bridge"]
+    BRIDGE -->|"Bridge Punya 4G/5G"| GW["POST /api/v1/siaga/relay/upload"]
+    BRIDGE -->|"Bridge Juga Offline"| DTN["Simpan local_relay_buffer (hop+1, TTL)"]
+    CHK -->|"0 Jalur"| QUEUE["Simpan local_outbox_queue (Menunggu Jalur)"]
+    QUEUE -->|"Internet / Peer Pulih"| SYNC["WorkManager Sync Push/Pull"]
+    ONLINE --> CLOUD[("PostgreSQL + Redis Fanout")]
+    GW --> CLOUD
+    OFFLINE --> SYNC
+    SYNC --> CLOUD

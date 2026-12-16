@@ -1,0 +1,18 @@
+sequenceDiagram
+    actor W as Warga (Pelapor)
+    participant A as HP A (Offline)
+    participant B as HP B (Bridge)
+    participant SRV as FastAPI + Escalation Worker
+    actor P as Pengurus / Warga Lain
+
+    W->>A: Tahan SOS 2 Detik + Pilih Kategori
+    A->>B: Wi-Fi Direct / BLE Relay Envelope (hop=0, TTL, origin_signature)
+    B-->>A: RELAY_HANDOFF_ACK
+    alt HP B Punya Internet Seluler
+        B->>SRV: POST /api/v1/siaga/relay/upload
+        SRV-->>P: WS sos.created + FCM High Priority
+    else HP B Juga Offline
+        B->>B: Simpan local_relay_buffer (hop=1) -> Teruskan ke Cluster C
+    end
+    P->>SRV: POST /api/v1/siaga/sos/{id}/ack
+    SRV-->>W: Tampilkan Responden & ETA

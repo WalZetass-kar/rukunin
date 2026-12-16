@@ -1,0 +1,21 @@
+erDiagram
+    TENANTS ||--o{ SIAGA_GROUPS : isolates
+    TENANTS ||--o{ SIAGA_DEVICES : registers
+    USERS ||--o{ SIAGA_DEVICES : owns
+    SIAGA_DEVICES ||--o{ SIAGA_SESSIONS : opens
+    SIAGA_GROUPS ||--o{ SIAGA_GROUP_MEMBERS : includes
+    MEMBERSHIPS ||--o{ SIAGA_GROUP_MEMBERS : authorizes
+    SIAGA_GROUPS ||--o{ SIAGA_CHANNELS : contains
+    SIAGA_CHANNELS ||--o{ SIAGA_PTT_SESSIONS : hosts
+    SIAGA_GROUPS ||--o{ SIAGA_MESSAGES : receives
+    SIAGA_MESSAGES ||--o{ SIAGA_MESSAGE_RECEIPTS : tracks
+    SIAGA_GROUPS ||--o{ SIAGA_SOS_ALERTS : broadcasts
+    SIAGA_SOS_ALERTS ||--o{ SIAGA_SOS_RESPONSES : handled_by
+    SIAGA_GROUPS ||--o{ SIAGA_LOCATION_SHARES : scopes
+    SIAGA_LOCATION_SHARES ||--o{ SIAGA_LOCATION_UPDATES : logs
+    USERS ||--o{ SIAGA_MEMBER_STATUS : reports
+    SIAGA_DEVICES ||--o| SIAGA_BRIDGE_NODES : acts_as
+    SIAGA_BRIDGE_NODES ||--o{ SIAGA_RELAY_ROUTES : maintains
+    SIAGA_BRIDGE_NODES ||--o{ SIAGA_RELAY_ENVELOPES : forwards
+    SIAGA_DEVICES ||--o{ SIAGA_SYNC_QUEUE : syncs_to
+    TENANTS ||--o{ SIAGA_AUDIT_LOGS : audits

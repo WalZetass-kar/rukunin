@@ -1,0 +1,468 @@
+package id.rukunin.android.core.network.dto
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class CashAccountDto(
+    val id: String,
+    val name: String,
+    val accountType: String,
+    val openingBalance: String = "0.00",
+    val totalIncome: String = "0.00",
+    val totalExpense: String = "0.00",
+    val currentBalance: String = "0.00",
+    val isActive: Boolean = true,
+)
+
+@Serializable
+data class CreateCashAccountRequestDto(
+    val name: String,
+    val accountType: String = "general",
+    val openingBalance: String = "0",
+)
+
+@Serializable
+data class UpdateCashAccountRequestDto(
+    val name: String,
+    val accountType: String = "general",
+)
+
+@Serializable
+data class CashAccountsResponseDto(
+    val cashAccounts: List<CashAccountDto> = emptyList(),
+)
+
+@Serializable
+data class FeeTypeDto(
+    val id: String,
+    val name: String,
+    val amount: String,
+    val frequency: String = "monthly",
+    val dueDay: Int = 10,
+    val isActive: Boolean = true,
+    val cashAccountId: String = "",
+    val cashAccountName: String? = null,
+)
+
+@Serializable
+data class FeeTypesResponseDto(
+    val feeTypes: List<FeeTypeDto> = emptyList(),
+)
+
+@Serializable
+data class InvoiceDto(
+    val id: String,
+    val householdId: String,
+    val houseCode: String = "",
+    val feeTypeId: String = "",
+    val feeNameSnapshot: String = "",
+    val periodLabel: String = "",
+    val periodStart: String = "",
+    val periodEnd: String = "",
+    val dueDate: String = "",
+    val amount: String = "0.00",
+    val paidAmount: String = "0.00",
+    val status: String = "unpaid",
+    val cancelReason: String? = null,
+    val createdAt: String = "",
+    val primaryResidentName: String? = null,
+    val primaryPhone: String? = null,
+)
+
+@Serializable
+data class UpdateInvoiceRequestDto(
+    val amount: String,
+    val dueDate: String,
+)
+
+@Serializable
+data class InvoicesResponseDto(
+    val invoices: List<InvoiceDto> = emptyList(),
+)
+
+@Serializable
+data class GenerateInvoicesRequestDto(
+    val feeTypeId: String,
+    val periodLabel: String,
+    val periodStart: String,
+    val periodEnd: String,
+    val dueDate: String,
+)
+
+@Serializable
+data class GenerateInvoicesResponseDto(
+    val createdCount: Int = 0,
+    val skippedCount: Int = 0,
+)
+
+@Serializable
+data class ReasonRequestDto(
+    val reason: String,
+)
+
+@Serializable
+data class PaymentAllocationDto(
+    val paymentId: String = "",
+    val invoiceId: String,
+    val amount: String,
+    val feeName: String = "",
+    val periodLabel: String = "",
+)
+
+@Serializable
+data class PaymentDto(
+    val id: String,
+    val householdId: String,
+    val houseCode: String = "",
+    val amount: String = "0.00",
+    val channel: String = "bank_transfer",
+    val referenceNumber: String? = null,
+    val proofLabel: String? = null,
+    val proofDataUrl: String? = null,
+    val status: String = "pending",
+    val paidAt: String = "",
+    val rejectionReason: String? = null,
+    val reversalReason: String? = null,
+    val note: String? = null,
+    val allocations: List<PaymentAllocationDto> = emptyList(),
+)
+
+@Serializable
+data class PaymentsResponseDto(
+    val payments: List<PaymentDto> = emptyList(),
+)
+
+@Serializable
+data class PaymentAllocationInputDto(
+    val invoiceId: String,
+    val amount: String,
+)
+
+@Serializable
+data class SubmitResidentPaymentRequestDto(
+    val amount: String,
+    val channel: String,
+    val referenceNumber: String? = null,
+    val proofLabel: String? = null,
+    val proofDataUrl: String? = null,
+    val note: String? = null,
+    val allocations: List<PaymentAllocationInputDto>,
+)
+
+@Serializable
+data class RecordStaffPaymentRequestDto(
+    val householdId: String,
+    val amount: String,
+    val channel: String,
+    val referenceNumber: String? = null,
+    val proofLabel: String? = null,
+    val proofDataUrl: String? = null,
+    val note: String? = null,
+    val allocations: List<PaymentAllocationInputDto>,
+)
+
+@Serializable
+data class PaymentMutationResponseDto(
+    val deduplicated: Boolean = false,
+    val payment: PaymentDto,
+)
+
+@Serializable
+data class PaymentSettingsDto(
+    val qrisImageUrl: String? = null,
+    val qrisLabel: String? = null,
+    val bankAccountInfo: String? = null,
+)
+
+@Serializable
+data class PaymentSettingsResponseDto(
+    val paymentSettings: PaymentSettingsDto,
+)
+
+@Serializable
+data class ResidentDto(
+    val id: String,
+    val householdId: String = "",
+    val userId: String? = null,
+    val fullName: String,
+    val nik: String? = null,
+    val noKk: String? = null,
+    val birthPlace: String? = null,
+    val birthDate: String? = null,
+    val gender: String? = null,
+    val occupation: String? = null,
+    val residencyStatus: String? = "tetap",
+    val phone: String? = null,
+    val relationship: String? = null,
+    val isPrimaryPayer: Boolean = false,
+    val status: String = "active",
+)
+
+@Serializable
+data class HouseholdDto(
+    val id: String,
+    val houseCode: String,
+    val addressDetail: String? = null,
+    val occupancyStatus: String = "occupied",
+    val residents: List<ResidentDto> = emptyList(),
+    val outstandingAmount: String = "0.00",
+)
+
+@Serializable
+data class HouseholdsResponseDto(
+    val households: List<HouseholdDto> = emptyList(),
+)
+
+@Serializable
+data class CreateHouseholdRequestDto(
+    val houseCode: String,
+    val addressDetail: String? = null,
+    val occupancyStatus: String = "occupied",
+    val primaryResidentName: String? = null,
+    val primaryResidentPhone: String? = null,
+    val primaryResidentNik: String? = null,
+    val primaryResidentNoKk: String? = null,
+    val primaryResidentBirthPlace: String? = null,
+    val primaryResidentBirthDate: String? = null,
+    val primaryResidentGender: String? = null,
+    val primaryResidentOccupation: String? = null,
+    val primaryResidentResidencyStatus: String? = null,
+)
+
+@Serializable
+data class UpdateHouseholdRequestDto(
+    val houseCode: String,
+    val addressDetail: String? = null,
+    val occupancyStatus: String = "occupied",
+)
+
+@Serializable
+data class CreateResidentRequestDto(
+    val householdId: String,
+    val fullName: String,
+    val nik: String? = null,
+    val noKk: String? = null,
+    val birthPlace: String? = null,
+    val birthDate: String? = null,
+    val gender: String? = null,
+    val occupation: String? = null,
+    val residencyStatus: String? = "tetap",
+    val phone: String? = null,
+    val relationship: String = "Anggota Keluarga",
+    val isPrimaryPayer: Boolean = false,
+)
+
+@Serializable
+data class UpdateResidentRequestDto(
+    val fullName: String,
+    val nik: String? = null,
+    val noKk: String? = null,
+    val birthPlace: String? = null,
+    val birthDate: String? = null,
+    val gender: String? = null,
+    val occupation: String? = null,
+    val residencyStatus: String? = null,
+    val phone: String? = null,
+    val relationship: String? = null,
+    val status: String? = null,
+    val isPrimaryPayer: Boolean = false,
+)
+
+@Serializable
+data class ExpenseDto(
+    val id: String,
+    val cashAccountId: String? = null,
+    val cashAccountName: String? = null,
+    val fundingSourceLabel: String? = null,
+    val category: String,
+    val description: String,
+    val amount: String,
+    val expenseDate: String,
+    val proofLabel: String? = null,
+    val status: String,
+    val rejectionReason: String? = null,
+    val voidReason: String? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class ExpensesResponseDto(
+    val expenses: List<ExpenseDto> = emptyList(),
+)
+
+@Serializable
+data class CreateExpenseRequestDto(
+    val cashAccountId: String? = null,
+    val fundingSourceLabel: String? = null,
+    val category: String,
+    val description: String,
+    val amount: String,
+    val expenseDate: String,
+    val proofLabel: String? = null,
+)
+
+@Serializable
+data class UpdateExpenseRequestDto(
+    val category: String,
+    val description: String,
+    val amount: String,
+    val expenseDate: String,
+    val proofLabel: String? = null,
+    val fundingSourceLabel: String? = null,
+)
+
+@Serializable
+data class LedgerEntryDto(
+    val id: String,
+    val cashAccountId: String,
+    val cashAccountName: String = "",
+    val entryType: String,
+    val amount: String,
+    val direction: Int,
+    val sourceType: String,
+    val description: String,
+    val postedAt: String,
+)
+
+@Serializable
+data class LedgerEntriesResponseDto(
+    val entries: List<LedgerEntryDto> = emptyList(),
+)
+
+@Serializable
+data class ManualIncomeRequestDto(
+    val cashAccountId: String,
+    val amount: String,
+    val description: String,
+)
+
+@Serializable
+data class InvoiceStatsDto(
+    val totalBilled: String = "0.00",
+    val totalCollected: String = "0.00",
+    val totalOutstanding: String = "0.00",
+    val paidCount: Int = 0,
+    val partialCount: Int = 0,
+    val unpaidCount: Int = 0,
+    val overdueCount: Int = 0,
+    val totalCount: Int = 0,
+)
+
+@Serializable
+data class MonthlyCashflowDto(
+    val month: String,
+    val pemasukan: Long = 0L,
+    val pengeluaran: Long = 0L,
+)
+
+@Serializable
+data class ReportSummaryDto(
+    val totalBalance: String = "0.00",
+    val totalIncome: String = "0.00",
+    val totalExpense: String = "0.00",
+    val cashAccounts: List<CashAccountDto> = emptyList(),
+    val invoiceStats: InvoiceStatsDto = InvoiceStatsDto(),
+    val monthlyCashflow: List<MonthlyCashflowDto> = emptyList(),
+)
+
+@Serializable
+data class AnnouncementDto(
+    val id: String,
+    val title: String,
+    val body: String,
+    val category: String = "Umum",
+    val visibility: String = "residents",
+    val publishedAt: String = "",
+)
+
+@Serializable
+data class AnnouncementsResponseDto(
+    val announcements: List<AnnouncementDto> = emptyList(),
+)
+
+@Serializable
+data class CreateAnnouncementRequestDto(
+    val title: String,
+    val body: String,
+    val category: String = "Umum",
+    val visibility: String = "residents",
+)
+
+@Serializable
+data class UpdateAnnouncementRequestDto(
+    val title: String,
+    val body: String,
+    val category: String = "Umum",
+    val visibility: String = "residents",
+)
+
+@Serializable
+data class ResidentPortalResidentDto(
+    val id: String,
+    val householdId: String,
+    val fullName: String,
+    val phone: String? = null,
+    val relationship: String? = null,
+    val houseCode: String = "",
+    val addressDetail: String? = null,
+)
+
+@Serializable
+data class AggregateFinanceDto(
+    val totalBalance: String = "0.00",
+    val totalIncome: String = "0.00",
+    val totalExpense: String = "0.00",
+    val cashAccounts: List<CashAccountDto> = emptyList(),
+)
+
+@Serializable
+data class ResidentPortalResponseDto(
+    val resident: ResidentPortalResidentDto? = null,
+    val householdMembers: List<ResidentDto> = emptyList(),
+    val invoices: List<InvoiceDto> = emptyList(),
+    val payments: List<PaymentDto> = emptyList(),
+    val announcements: List<AnnouncementDto> = emptyList(),
+    val paymentSettings: PaymentSettingsDto = PaymentSettingsDto(),
+    val aggregateFinance: AggregateFinanceDto = AggregateFinanceDto(),
+)
+
+@Serializable
+data class UpdateResidentProfileRequestDto(
+    val fullName: String,
+    val phone: String? = null,
+)
+
+@Serializable
+data class CommunityNewsDto(
+    val id: String,
+    val title: String,
+    val slug: String = "",
+    val category: String = "Kegiatan Warga",
+    val summary: String = "",
+    val content: String = "",
+    val coverImageUrl: String? = null,
+    val galleryImageUrls: List<String> = emptyList(),
+    val location: String? = null,
+    val eventDate: String? = null,
+    val publishedAt: String? = null,
+    val authorName: String? = null,
+    val isPublished: Boolean = true,
+)
+
+@Serializable
+data class NewsListResponseDto(
+    val news: List<CommunityNewsDto> = emptyList(),
+)
+
+@Serializable
+data class UpsertNewsRequestDto(
+    val title: String,
+    val category: String,
+    val summary: String,
+    val content: String,
+    val coverImageUrl: String? = null,
+    val galleryImageUrls: List<String> = emptyList(),
+    val location: String? = null,
+    val eventDate: String? = null,
+    val isPublished: Boolean = true,
+)

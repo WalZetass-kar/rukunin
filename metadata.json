@@ -1,0 +1,6 @@
+{
+  "name": "Rukunin — Administrasi & Keuangan RT/RW",
+  "description": "Aplikasi SaaS multi-tenant dan PWA untuk tata kelola warga, tagihan iuran, pencatatan kas, dan laporan keuangan RT/RW yang transparan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
