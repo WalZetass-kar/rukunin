@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowLeft, ShieldCheck, User } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Eye, EyeOff, ShieldCheck, User, Wallet } from 'lucide-react';
 import { loginLocalDemo, registerWithEmail, signInWithEmail } from '../lib/firebase.ts';
 import { RukuninLogo } from './RukuninLogo.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
@@ -18,9 +18,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError(null);
+  }, [initialMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,56 +60,49 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F7F4] text-[#202925] flex flex-col justify-between px-4 py-8">
-      <div className="max-w-md w-full mx-auto">
-        <div className="flex items-center justify-between gap-3 mb-6">
+    <div className="min-h-[100dvh] bg-[#F5F7F4] text-[#202925] flex flex-col justify-between px-4 py-3 sm:py-8">
+      <div className="max-w-md w-full mx-auto my-auto sm:my-0 flex flex-col">
+        <div className="flex items-center justify-between gap-2 mb-3 sm:mb-6">
           <button
             type="button"
             onClick={onNavigateHome}
-            className="inline-flex items-center gap-2 text-sm font-semibold text-[#173C35] hover:text-[#2E765D]"
+            className="min-h-[40px] inline-flex items-center gap-2 text-sm font-semibold text-[#173C35] hover:text-[#2E765D] transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Kembali ke Beranda
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>Beranda</span>
           </button>
           <ThemeToggle />
         </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-8 space-y-6">
-          <div className="flex items-center gap-3">
-            <RukuninLogo />
-            <div>
-              <h1 className="text-xl font-bold text-[#173C35]">Rukunin</h1>
-              <p className="text-xs text-[#52605A]">Portal Pengurus &amp; Warga RT/RW</p>
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-7 space-y-3.5 sm:space-y-5 shadow-xs">
+          <div className="flex items-center gap-3 min-w-0">
+            <RukuninLogo markOnly />
+            <div className="min-w-0 flex-1">
+              <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#173C35] leading-snug truncate">
+                {mode === 'login' ? 'Masuk ke Rukunin' : 'Daftar Akun Rukunin'}
+              </h1>
+              <p className="text-xs text-[#52605A] leading-tight truncate">
+                Portal Pengurus &amp; Warga RT/RW
+              </p>
             </div>
           </div>
 
           {initialInviteCode && (
-            <div className="rounded-lg bg-[#E8F1EE] px-4 py-3 text-xs text-[#173C35]">
-              Kode undangan aktif: <strong className="tabular-nums">{initialInviteCode}</strong>
+            <div className="rounded-lg bg-[#E8F1EE] px-3 py-2 text-xs text-[#173C35]">
+              Kode undangan: <strong className="tabular-nums">{initialInviteCode}</strong>
             </div>
           )}
 
-          <div>
-            <h2 className="text-base font-bold text-[#173C35]">
-              {mode === 'login' ? 'Masuk ke Akun Anda' : 'Buat Akun Rukunin Baru'}
-            </h2>
-            <p className="text-xs text-[#64748B] mt-0.5">
-              {mode === 'login'
-                ? 'Masukkan email dan kata sandi akun yang sudah terdaftar.'
-                : 'Isi data singkat di bawah untuk membuat akun baru.'}
-            </p>
-          </div>
-
           {error && (
-            <div className="rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 px-4 py-3 text-xs text-[#991B1B]">
+            <div className="rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 px-3 py-2 text-xs text-[#991B1B] leading-snug">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-semibold text-[#202925] mb-1.5">
+                <label className="block text-xs font-semibold text-[#202925] mb-1">
                   Nama Lengkap
                 </label>
                 <input
@@ -112,43 +111,55 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Nama sesuai KTP"
-                  className="w-full h-11 px-3.5 rounded-lg border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#173C35]"
+                  className="w-full h-10 sm:h-11 px-3.5 rounded-lg border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#173C35]"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-[#202925] mb-1.5">
+              <label className="block text-xs font-semibold text-[#202925] mb-1">
                 Email
               </label>
               <input
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nama@email.com"
-                className="w-full h-11 px-3.5 rounded-lg border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#173C35]"
+                className="w-full h-10 sm:h-11 px-3.5 rounded-lg border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#173C35]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#202925] mb-1.5">
+              <label className="block text-xs font-semibold text-[#202925] mb-1">
                 Kata Sandi
               </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
-                className="w-full h-11 px-3.5 rounded-lg border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#173C35]"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full h-10 sm:h-11 pl-3.5 pr-10 rounded-lg border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#173C35]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-md text-[#64748B] hover:text-[#173C35]"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
             {mode === 'register' && (
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#E8F1EE] px-3.5 py-2.5 text-xs text-[#173C35]">
-                Setelah akun selesai dibuat, Anda dapat langsung mendaftarkan <strong>RT/RW baru</strong> sebagai pengurus atau bergabung ke RT dengan kode undangan.
-              </div>
+              <p className="text-[11px] leading-snug text-[#52605A]">
+                Setelah daftar, Anda dapat membuat <strong>RT/RW baru</strong> atau gabung pakai kode undangan.
+              </p>
             )}
 
             <button
@@ -168,58 +179,59 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 setMode(mode === 'login' ? 'register' : 'login');
                 setError(null);
               }}
-              className="font-bold text-[#2E765D] hover:underline"
+              className="font-bold text-[#2E765D] hover:underline py-0.5 px-1"
             >
               {mode === 'login' ? 'Daftar' : 'Masuk'}
             </button>
           </p>
 
-          <div className="pt-4 border-t border-[#E2E8F0]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#52605A] mb-2.5">
+          <div className="pt-3 sm:pt-4 border-t border-[#E2E8F0]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#52605A] mb-2">
               Coba Akun Demo
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => handleDemo('rt_chair')}
-                className="py-2 px-2 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E8F1EE] text-xs font-semibold text-[#173C35] inline-flex items-center justify-center gap-1"
+                className="min-h-[40px] px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E8F1EE] text-xs font-semibold text-[#173C35] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Ketua RT
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Ketua RT</span>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => handleDemo('treasurer')}
-                className="py-2 px-2 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E8F1EE] text-xs font-semibold text-[#173C35]"
+                className="min-h-[40px] px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E8F1EE] text-xs font-semibold text-[#173C35] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                Bendahara
+                <Wallet className="w-3.5 h-3.5 shrink-0" />
+                <span>Bendahara</span>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => handleDemo('resident')}
-                className="py-2 px-2 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E8F1EE] text-xs font-semibold text-[#173C35] inline-flex items-center justify-center gap-1"
+                className="min-h-[40px] px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E8F1EE] text-xs font-semibold text-[#173C35] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <User className="w-3.5 h-3.5" />
-                Warga
+                <User className="w-3.5 h-3.5 shrink-0" />
+                <span>Warga</span>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => handleDemo('super_admin')}
-                className="py-2 px-2 rounded-lg border border-[#173C35]/30 bg-[#E8F1EE] hover:bg-[#d7e8e2] text-xs font-bold text-[#173C35] inline-flex items-center justify-center gap-1"
+                className="min-h-[40px] px-2.5 rounded-lg border border-[#173C35]/30 bg-[#E8F1EE] hover:bg-[#d7e8e2] text-xs font-bold text-[#173C35] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Super Admin
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Super Admin</span>
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      <p className="text-center text-xs text-[#52605A] mt-8">
+      <p className="hidden sm:block text-center text-xs text-[#52605A] mt-6">
         Rukunin · Sistem Administrasi &amp; Keamanan Lingkungan RT/RW
       </p>
     </div>
