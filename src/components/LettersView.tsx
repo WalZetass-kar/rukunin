@@ -24,6 +24,7 @@ export interface LetterItem {
   tenantAddress: string | null;
   tenantDistrict: string | null;
   tenantCity: string | null;
+  tenantLogoUrl?: string | null;
   requesterUserId: string;
   applicantName: string;
   applicantNik: string | null;
@@ -253,11 +254,25 @@ export const LettersView: React.FC<{
     }
     .sheet { width: 100%; }
     .kop {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
       text-align: center;
       padding-bottom: 10px;
       border-bottom: 3pt solid #000000;
       position: relative;
       margin-bottom: 24px;
+    }
+    .kop-logo {
+      width: 62px;
+      height: 62px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .kop-text {
+      flex: 1;
+      text-align: center;
     }
     .kop::after {
       content: "";
@@ -377,9 +392,21 @@ export const LettersView: React.FC<{
 <body>
   <div class="sheet">
     <div class="kop">
-      <p class="kop-org">PENGURUS RUKUN TETANGGA / RUKUN WARGA</p>
-      <p class="kop-rt">${escapeHtml(item.tenantName)}</p>
-      <p class="kop-addr">Sekretariat: ${escapeHtml(addressLine)}</p>
+      ${
+        item.tenantLogoUrl
+          ? `<img class="kop-logo" src="${escapeHtml(
+              item.tenantLogoUrl.startsWith('http')
+                ? item.tenantLogoUrl
+                : `${typeof window !== 'undefined' ? window.location.origin : ''}${item.tenantLogoUrl}`,
+            )}" alt="Logo RT" />`
+          : ''
+      }
+      <div class="kop-text">
+        <p class="kop-org">PENGURUS RUKUN TETANGGA / RUKUN WARGA</p>
+        <p class="kop-rt">${escapeHtml(item.tenantName)}</p>
+        <p class="kop-addr">Sekretariat: ${escapeHtml(addressLine)}</p>
+      </div>
+      ${item.tenantLogoUrl ? '<div style="width:62px;flex-shrink:0;"></div>' : ''}
     </div>
 
     <div class="judul-wrap">
@@ -916,20 +943,30 @@ export const LettersView: React.FC<{
               style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
             >
               {/* Classic Double-Rule Kop Surat */}
-              <div className="text-center pb-2.5 border-b-[3px] border-black relative">
+              <div className="flex items-center justify-center gap-3 pb-2.5 border-b-[3px] border-black relative">
                 <div className="absolute left-0 right-0 -bottom-[6px] border-b border-black" />
-                <p className="text-[11px] font-bold uppercase tracking-wider text-black">
-                  PENGURUS RUKUN TETANGGA / RUKUN WARGA
-                </p>
-                <h3 className="text-base sm:text-lg font-bold uppercase tracking-wide text-black mt-0.5">
-                  {printTarget.tenantName}
-                </h3>
-                <p className="text-[11px] text-black/85">
-                  Sekretariat:{' '}
-                  {[printTarget.tenantAddress, printTarget.tenantDistrict, printTarget.tenantCity]
-                    .filter(Boolean)
-                    .join(', ') || 'Sekretariat Pengurus RT/RW'}
-                </p>
+                {printTarget.tenantLogoUrl && (
+                  <img
+                    src={printTarget.tenantLogoUrl}
+                    alt={`Logo ${printTarget.tenantName}`}
+                    className="w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0"
+                  />
+                )}
+                <div className="flex-1 text-center min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-black">
+                    PENGURUS RUKUN TETANGGA / RUKUN WARGA
+                  </p>
+                  <h3 className="text-base sm:text-lg font-bold uppercase tracking-wide text-black mt-0.5">
+                    {printTarget.tenantName}
+                  </h3>
+                  <p className="text-[11px] text-black/85">
+                    Sekretariat:{' '}
+                    {[printTarget.tenantAddress, printTarget.tenantDistrict, printTarget.tenantCity]
+                      .filter(Boolean)
+                      .join(', ') || 'Sekretariat Pengurus RT/RW'}
+                  </p>
+                </div>
+                {printTarget.tenantLogoUrl && <div className="w-12 sm:w-14 shrink-0" />}
               </div>
 
               {/* Centered Formal Title & Letter Number */}

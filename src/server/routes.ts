@@ -495,6 +495,7 @@ apiRouter.get('/auth/me', requireAuth, async (req: AuthRequest, res) => {
         qrisImageUrl: tenants.qrisImageUrl,
         qrisLabel: tenants.qrisLabel,
         bankAccountInfo: tenants.bankAccountInfo,
+        logoUrl: tenants.logoUrl,
       })
       .from(memberships)
       .innerJoin(tenants, eq(memberships.tenantId, tenants.id))
@@ -723,7 +724,7 @@ apiRouter.post('/tenants/demo', requireAuth, async (req: AuthRequest, res) => {
 apiRouter.patch('/tenant', requireAuth, requireTenantRole(['rt_chair']), async (req: AuthRequest, res) => {
   try {
     const ctx = req.tenantContext!;
-    const { name, address, district, city, allowPartialPayments, expenseApprovalThreshold } = req.body ?? {};
+    const { name, address, district, city, allowPartialPayments, expenseApprovalThreshold, logoUrl } = req.body ?? {};
     const updates: Partial<typeof tenants.$inferInsert> = {};
     if (typeof name === 'string' && name.trim().length >= 3) updates.name = name.trim();
     if (typeof address === 'string') updates.address = address.trim();
@@ -734,6 +735,15 @@ apiRouter.patch('/tenant', requireAuth, requireTenantRole(['rt_chair']), async (
       const sen = toSen(expenseApprovalThreshold);
       if (sen < 0) throw new DomainError(400, 'INVALID_THRESHOLD', 'Batas approval tidak boleh negatif.');
       updates.expenseApprovalThreshold = fromSen(sen);
+    }
+    if (logoUrl === null || logoUrl === '') {
+      updates.logoUrl = null;
+    } else if (typeof logoUrl === 'string') {
+      const safeLogo = resolveAndNormalizeImageInput(logoUrl, 'rt-logos', 1_500_000);
+      if (!safeLogo) {
+        throw new DomainError(400, 'INVALID_LOGO_IMAGE', 'Format logo RT harus PNG/JPG/WebP atau tautan gambar valid.');
+      }
+      updates.logoUrl = safeLogo;
     }
 
     const [updated] = await db

@@ -213,9 +213,10 @@ export async function ensureCommunityTables(): Promise<void> {
       CREATE INDEX IF NOT EXISTS in_app_notifications_lookup_idx
         ON in_app_notifications(tenant_id, user_id, created_at DESC);
 
-      -- User handwritten/uploaded signature link for all roles + letter approver signature snapshot
+      -- User handwritten/uploaded signature link for all roles + letter approver signature snapshot + custom RT logo
       ALTER TABLE users ADD COLUMN IF NOT EXISTS signature_url TEXT;
       ALTER TABLE letter_requests ADD COLUMN IF NOT EXISTS approved_signature_url TEXT;
+      ALTER TABLE tenants ADD COLUMN IF NOT EXISTS logo_url TEXT;
     `);
 
     communityTablesReady = true;

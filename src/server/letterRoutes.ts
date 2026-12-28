@@ -74,7 +74,7 @@ letterRouter.get('/', async (req: AuthRequest, res) => {
 
     const result = isChair
       ? await pool.query(
-          `SELECT l.*, t.name AS tenant_name, t.address AS tenant_address, t.district AS tenant_district, t.city AS tenant_city
+          `SELECT l.*, t.name AS tenant_name, t.address AS tenant_address, t.district AS tenant_district, t.city AS tenant_city, t.logo_url AS tenant_logo_url
            FROM letter_requests l
            JOIN tenants t ON t.id = l.tenant_id
            WHERE l.tenant_id = $1
@@ -83,7 +83,7 @@ letterRouter.get('/', async (req: AuthRequest, res) => {
           [tenantId],
         )
       : await pool.query(
-          `SELECT l.*, t.name AS tenant_name, t.address AS tenant_address, t.district AS tenant_district, t.city AS tenant_city
+          `SELECT l.*, t.name AS tenant_name, t.address AS tenant_address, t.district AS tenant_district, t.city AS tenant_city, t.logo_url AS tenant_logo_url
            FROM letter_requests l
            JOIN tenants t ON t.id = l.tenant_id
            WHERE l.tenant_id = $1 AND l.requester_user_id = $2
@@ -100,6 +100,7 @@ letterRouter.get('/', async (req: AuthRequest, res) => {
         tenantAddress: r.tenant_address,
         tenantDistrict: r.tenant_district,
         tenantCity: r.tenant_city,
+        tenantLogoUrl: r.tenant_logo_url ?? null,
         householdId: r.household_id,
         residentId: r.resident_id,
         requesterUserId: r.requester_user_id,
@@ -394,7 +395,7 @@ publicLetterVerifyRouter.get('/verify-letter/:code', async (req, res) => {
     const result = await pool.query(
       `SELECT l.letter_number, l.letter_type, l.applicant_name, l.house_code, l.purpose,
               l.approved_by_name, l.approved_at, l.status,
-              t.name AS tenant_name, t.district AS tenant_district, t.city AS tenant_city
+              t.name AS tenant_name, t.district AS tenant_district, t.city AS tenant_city, t.logo_url AS tenant_logo_url
        FROM letter_requests l
        JOIN tenants t ON t.id = l.tenant_id
        WHERE l.verify_code = $1 AND l.status = 'approved'
@@ -424,6 +425,7 @@ publicLetterVerifyRouter.get('/verify-letter/:code', async (req, res) => {
         tenantName: row.tenant_name,
         tenantDistrict: row.tenant_district,
         tenantCity: row.tenant_city,
+        tenantLogoUrl: row.tenant_logo_url ?? null,
       },
     });
   } catch (err) {

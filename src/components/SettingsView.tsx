@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { ArrowLeft, Ban, Check, Copy, ExternalLink, MapPin, Plus, ShieldAlert, UserCheck, X } from 'lucide-react';
+import { ArrowLeft, Ban, Check, Copy, ExternalLink, ImagePlus, MapPin, Plus, ShieldAlert, Trash2, UserCheck, X } from 'lucide-react';
 import { apiJson } from '../lib/firebase.ts';
+import { uploadImageAndGetUrl } from '../lib/image.ts';
 import { formatDateTimeId, ROLE_LABELS } from '../lib/format.ts';
 import { QrisSettingsCard } from './QrisSettingsCard.tsx';
 import { BackupArchivePanel } from './BackupArchivePanel.tsx';
@@ -19,6 +20,7 @@ interface ActiveTenantInfo {
   city: string | null;
   allowPartialPayments: boolean;
   expenseApprovalThreshold: string;
+  logoUrl?: string | null;
   role: string;
 }
 
@@ -131,6 +133,8 @@ export const SettingsView: React.FC<{
   const [city, setCity] = useState(tenant.city ?? '');
   const [allowPartial, setAllowPartial] = useState(tenant.allowPartialPayments);
   const [threshold, setThreshold] = useState(tenant.expenseApprovalThreshold);
+  const [logoUrl, setLogoUrl] = useState<string | null>(tenant.logoUrl ?? null);
+  const [logoUploading, setLogoUploading] = useState(false);
 
   const [feeTypes, setFeeTypes] = useState<FeeTypeRow[]>([]);
   const [accounts, setAccounts] = useState<CashAccountOption[]>([]);
@@ -162,7 +166,49 @@ export const SettingsView: React.FC<{
     setCity(tenant.city ?? '');
     setAllowPartial(tenant.allowPartialPayments);
     setThreshold(tenant.expenseApprovalThreshold);
+    setLogoUrl(tenant.logoUrl ?? null);
   }, [tenant]);
+
+  const handleUploadRtLogo = async (file: File) => {
+    setLogoUploading(true);
+    setError(null);
+    try {
+      const uploaded = await uploadImageAndGetUrl(file, {
+        folder: 'rt-logos',
+        maxDim: 512,
+        preferPng: true,
+      });
+      await apiJson('/api/v1/tenant', {
+        method: 'PATCH',
+        body: JSON.stringify({ logoUrl: uploaded }),
+      });
+      setLogoUrl(uploaded);
+      setNotice('Logo lingkungan RT berhasil diperbarui!');
+      await onTenantUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengunggah logo RT.');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  const handleRemoveRtLogo = async () => {
+    setLogoUploading(true);
+    setError(null);
+    try {
+      await apiJson('/api/v1/tenant', {
+        method: 'PATCH',
+        body: JSON.stringify({ logoUrl: null }),
+      });
+      setLogoUrl(null);
+      setNotice('Logo lingkungan RT dihapus.');
+      await onTenantUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus logo RT.');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
 
   const loadAll = async () => {
     setError(null);
@@ -584,6 +630,59 @@ export const SettingsView: React.FC<{
             }}
             className="w-full rukunin-card-info rukunin-motif-grid rounded-2xl border bg-white p-6 space-y-5"
           >
+            {/* Custom Logo per RT */}
+            <div className="rounded-xl border border-[#CFEBD9] bg-[#F2FAF6] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-16 h-16 rounded-2xl border border-[#A7D9C1] bg-white p-1.5 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+                  {logoUrl ? (
+                    <img
+                      src={logoUrl}
+                      alt={`Logo ${tenant.tenantName}`}
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  ) : (
+                    <ImagePlus className="w-6 h-6 text-[#2E7D5B]/60" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#0E3B2E]">Logo Khusus {tenant.tenantName}</p>
+                  <p className="text-xs text-[#52605A] mt-0.5 leading-relaxed">
+                    Setiap RT dapat memasang logo sendiri. Logo otomatis tampil di sidebar, beranda, Kop Surat Pengantar PDF, dan halaman verifikasi QR.
+                  </p>
+                </div>
+              </div>
+              {isChair && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <label className="rukunin-btn-primary min-h-[38px] px-3.5 text-xs cursor-pointer">
+                    <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                    <span>{logoUploading ? 'Mengunggah...' : logoUrl ? 'Ganti Logo' : 'Unggah Logo RT'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      disabled={logoUploading}
+                      className="sr-only"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleUploadRtLogo(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {logoUrl && (
+                    <button
+                      type="button"
+                      disabled={logoUploading}
+                      onClick={() => void handleRemoveRtLogo()}
+                      className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl border border-[#DC2626]/30 text-xs font-semibold text-[#DC2626] hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Hapus</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-[#1F2937] mb-1">Nama RT / RW</label>

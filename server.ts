@@ -26,8 +26,12 @@ async function requirePrivateUploadAccess(
   res: express.Response,
   next: express.NextFunction,
 ) {
-  // Public landing news & app mockup images stay readable without auth
-  if (req.path.startsWith('/news/') || req.path.startsWith('/mockups/')) {
+  // Public landing news, app mockup images, and RT emblems stay readable without auth
+  if (
+    req.path.startsWith('/news/') ||
+    req.path.startsWith('/mockups/') ||
+    req.path.startsWith('/rt-logos/')
+  ) {
     next();
     return;
   }

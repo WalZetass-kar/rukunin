@@ -97,6 +97,7 @@ interface MembershipRecord {
   city: string | null;
   allowPartialPayments: boolean;
   expenseApprovalThreshold: string;
+  logoUrl?: string | null;
 }
 
 interface MeResponse {
@@ -697,6 +698,7 @@ export default function App() {
         <ResidentPortal
           tenantId={active.tenantId}
           tenantName={active.tenantName}
+          tenantLogoUrl={active.logoUrl}
           userId={me.user.id}
           userEmail={me.user.email}
           userRole={active.role}
@@ -1038,9 +1040,15 @@ export default function App() {
             <div className="px-3 pb-2.5">
               <div className="rukunin-sidebar-card rounded-xl px-3 py-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-8 h-8 rounded-lg bg-[#D5E8DE] border border-[#BFD9CC] flex items-center justify-center shrink-0 text-[#2E6654]">
-                    <Building2 className="w-4 h-4" />
-                  </span>
+                  {active.logoUrl ? (
+                    <span className="w-8 h-8 rounded-lg bg-white border border-[#BFD9CC] p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                      <img src={active.logoUrl} alt={active.tenantName} className="w-full h-full object-contain" />
+                    </span>
+                  ) : (
+                    <span className="w-8 h-8 rounded-lg bg-[#D5E8DE] border border-[#BFD9CC] flex items-center justify-center shrink-0 text-[#2E6654]">
+                      <Building2 className="w-4 h-4" />
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     {me.memberships.length > 1 ? (
                       <select
@@ -1178,9 +1186,16 @@ export default function App() {
               </div>
               <div className="px-3 py-2.5 shrink-0">
                 <div className="rukunin-sidebar-card rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#23453C] truncate">{active.tenantName}</p>
-                    <p className="text-[11px] text-[#4C7A6B]">{ROLE_LABELS[active.role] ?? active.role}</p>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {active.logoUrl && (
+                      <span className="w-8 h-8 rounded-lg bg-white border border-[#BFD9CC] p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                        <img src={active.logoUrl} alt={active.tenantName} className="w-full h-full object-contain" />
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#23453C] truncate">{active.tenantName}</p>
+                      <p className="text-[11px] text-[#4C7A6B]">{ROLE_LABELS[active.role] ?? active.role}</p>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1300,6 +1315,7 @@ export default function App() {
                 role={active.role}
                 userName={me.user.fullName}
                 tenantName={active.tenantName}
+                tenantLogoUrl={active.logoUrl}
                 onNavigate={handleNavigateSection}
                 siagaRealtime={globalSiaga.realtime}
               />

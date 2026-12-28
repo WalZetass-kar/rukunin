@@ -126,9 +126,10 @@ export const DashboardView: React.FC<{
   role: string;
   userName?: string;
   tenantName?: string;
+  tenantLogoUrl?: string | null;
   onNavigate: (section: AdminSection, siagaSubTab?: SiagaSubTab) => void;
   siagaRealtime?: ReturnType<typeof useSiagaRealtime>;
-}> = ({ role, userName, tenantName, onNavigate, siagaRealtime }) => {
+}> = ({ role, userName, tenantName, tenantLogoUrl, onNavigate, siagaRealtime }) => {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [pendingPaymentsCount, setPendingPaymentsCount] = useState(0);
@@ -397,20 +398,27 @@ export const DashboardView: React.FC<{
         className="rukunin-stagger-item rukunin-stagger-1 relative overflow-hidden rounded-2xl bg-[#173C35] bg-gradient-to-br from-[#173C35] via-[#1c4a41] to-[#235c51] text-white p-6 sm:p-7 border border-[#2E765D]/35"
       >
         <GreenBotanicalBackdrop variant="hero" />
-        <div className="relative z-10 max-w-2xl space-y-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#A7F3D0]">
-            <span>{tenantName || 'Lingkungan RuangRT'}</span>
-            <span className="text-white/40">•</span>
-            <span className="inline-flex items-center rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-              {roleLabel}
-            </span>
+        <div className="relative z-10 max-w-2xl flex items-start gap-4">
+          {tenantLogoUrl && (
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/95 border border-white/40 p-1.5 flex items-center justify-center shrink-0 shadow-md overflow-hidden">
+              <img src={tenantLogoUrl} alt={tenantName || 'Logo RT'} className="max-w-full max-h-full object-contain" />
+            </div>
+          )}
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#A7F3D0]">
+              <span>{tenantName || 'Lingkungan RuangRT'}</span>
+              <span className="text-white/40">•</span>
+              <span className="inline-flex items-center rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                {roleLabel}
+              </span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+              {getTimeGreetingId()}, {displayName}
+            </h1>
+            <p className="text-sm text-white/85 leading-relaxed">
+              Selamat datang di Beranda {tenantName || 'RuangRT'}. Pantau kas, warga, ronda, dan keamanan lingkungan hijau Anda dari satu tempat.
+            </p>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            {getTimeGreetingId()}, {displayName}
-          </h1>
-          <p className="text-sm text-white/85 leading-relaxed">
-            Selamat datang di Beranda {tenantName || 'RuangRT'}. Pantau kas, warga, ronda, dan keamanan lingkungan hijau Anda dari satu tempat.
-          </p>
         </div>
       </section>
 

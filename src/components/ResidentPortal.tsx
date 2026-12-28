@@ -222,11 +222,12 @@ function buildResidentPath(tab: ResidentTab, siagaSubTab: SiagaSubTab = 'overvie
 export const ResidentPortal: React.FC<{
   tenantId: string;
   tenantName: string;
+  tenantLogoUrl?: string | null;
   userId?: string;
   userEmail: string;
   userRole: string;
   onExitPreview?: () => void;
-}> = ({ tenantId, tenantName, userId = '', userEmail, userRole, onExitPreview }) => {
+}> = ({ tenantId, tenantName, tenantLogoUrl, userId = '', userEmail, userRole, onExitPreview }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const parsedRoute = useMemo(() => parseResidentRoute(location.pathname), [location.pathname]);
@@ -749,9 +750,15 @@ export const ResidentPortal: React.FC<{
           <div className="px-3 pb-2.5 space-y-2">
             <div className="rukunin-sidebar-card rounded-xl px-3 py-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-[#D5E8DE] border border-[#BFD9CC] flex items-center justify-center shrink-0 text-[#2E6654]">
-                  <Home className="w-4 h-4" />
-                </span>
+                {tenantLogoUrl ? (
+                  <span className="w-8 h-8 rounded-lg bg-white border border-[#BFD9CC] p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                    <img src={tenantLogoUrl} alt={tenantName} className="w-full h-full object-contain" />
+                  </span>
+                ) : (
+                  <span className="w-8 h-8 rounded-lg bg-[#D5E8DE] border border-[#BFD9CC] flex items-center justify-center shrink-0 text-[#2E6654]">
+                    <Home className="w-4 h-4" />
+                  </span>
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold text-[#23453C] truncate leading-snug">{tenantName}</p>
                   <p className="text-[11px] text-[#4C7A6B] truncate">
@@ -838,11 +845,18 @@ export const ResidentPortal: React.FC<{
             </div>
             <div className="px-3 py-2.5 shrink-0">
               <div className="rukunin-sidebar-card rounded-xl px-3 py-2.5 space-y-2">
-                <div>
-                  <p className="text-xs font-bold text-[#23453C] truncate">{tenantName}</p>
-                  <p className="text-[11px] text-[#4C7A6B]">
-                    Portal Warga {data?.resident?.houseCode ? `· ${data.resident.houseCode}` : ''}
-                  </p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {tenantLogoUrl && (
+                    <span className="w-8 h-8 rounded-lg bg-white border border-[#BFD9CC] p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                      <img src={tenantLogoUrl} alt={tenantName} className="w-full h-full object-contain" />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#23453C] truncate">{tenantName}</p>
+                    <p className="text-[11px] text-[#4C7A6B]">
+                      Portal Warga {data?.resident?.houseCode ? `· ${data.resident.houseCode}` : ''}
+                    </p>
+                  </div>
                 </div>
                 {onExitPreview && (
                   <button
@@ -947,15 +961,24 @@ export const ResidentPortal: React.FC<{
                   <div className="rukunin-stagger-item rukunin-stagger-1 relative overflow-hidden rounded-2xl bg-[#173C35] bg-gradient-to-br from-[#173C35] via-[#1c4a41] to-[#235c51] text-white p-6 sm:p-7 border border-[#2E765D]/35">
                     <GreenBotanicalBackdrop variant="hero" />
                     <div className="relative z-10">
-                      <p className="text-xs font-semibold text-[#A7F3D0]">
-                        {tenantName} {data.resident ? `· ${data.resident.houseCode}` : ''}
-                      </p>
-                      <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-white">
-                        {getResidentGreetingId()}, {data.resident ? data.resident.fullName : 'Warga'}
-                      </h1>
-                      <p className="mt-1 text-xs sm:text-sm text-white/85">
-                        Selamat datang di lingkungan hijau {tenantName}. Semua informasi iuran, ronda, dan keamanan warga ada di sini.
-                      </p>
+                      <div className="flex items-start gap-3.5">
+                        {tenantLogoUrl && (
+                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/95 border border-white/40 p-1.5 flex items-center justify-center shrink-0 shadow-md overflow-hidden">
+                            <img src={tenantLogoUrl} alt={tenantName} className="max-w-full max-h-full object-contain" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#A7F3D0]">
+                            {tenantName} {data.resident ? `· ${data.resident.houseCode}` : ''}
+                          </p>
+                          <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-white">
+                            {getResidentGreetingId()}, {data.resident ? data.resident.fullName : 'Warga'}
+                          </h1>
+                          <p className="mt-1 text-xs sm:text-sm text-white/85">
+                            Selamat datang di lingkungan hijau {tenantName}. Semua informasi iuran, ronda, dan keamanan warga ada di sini.
+                          </p>
+                        </div>
+                      </div>
                       <div className="mt-5 pt-4 border-t border-white/15 flex flex-wrap items-end justify-between gap-4">
                         <div>
                           <p className="text-xs text-white/75">Tagihan Rumah Tangga Belum Lunas</p>

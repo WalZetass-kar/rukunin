@@ -21,6 +21,7 @@ const ALLOWED_UPLOAD_FOLDERS = new Set([
   'guests',
   'inventory',
   'signatures',
+  'rt-logos',
 ]);
 
 function sanitizeFolder(raw: string | undefined): string {

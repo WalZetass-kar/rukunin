@@ -19,6 +19,7 @@ interface VerifyResult {
     tenantName: string;
     tenantDistrict: string | null;
     tenantCity: string | null;
+    tenantLogoUrl?: string | null;
   };
 }
 
@@ -71,14 +72,24 @@ export const VerifyLetterPage: React.FC<{ code: string; onBackHome: () => void }
             </div>
           ) : result?.valid && result.verification ? (
             <>
-              <div className="rounded-xl bg-[#D6F7E8] border border-[#5EBE97]/50 p-4 flex items-start gap-3">
-                <span className="w-10 h-10 rounded-xl bg-[#0E3B2E] text-white flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5" />
-                </span>
+              <div className="rounded-xl bg-[#D6F7E8] border border-[#5EBE97]/50 p-4 flex items-center gap-3">
+                {result.verification.tenantLogoUrl ? (
+                  <span className="w-12 h-12 rounded-xl bg-white border border-[#A7D9C1] p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                    <img
+                      src={result.verification.tenantLogoUrl}
+                      alt={result.verification.tenantName}
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  </span>
+                ) : (
+                  <span className="w-10 h-10 rounded-xl bg-[#0E3B2E] text-white flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </span>
+                )}
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[#0E3B2E]">SURAT ASLI &amp; TERVERIFIKASI</p>
                   <p className="text-xs text-[#174D38] mt-0.5">
-                    Dokumen ini resmi diterbitkan dan tercatat di sistem RuangRT.
+                    Dokumen ini resmi diterbitkan oleh {result.verification.tenantName} melalui RuangRT.
                   </p>
                 </div>
               </div>
