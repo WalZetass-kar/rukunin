@@ -1021,22 +1021,13 @@ export const ResidentPortal: React.FC<{
                     </button>
                   </div>
 
-                  {/* Menu Aksi Cepat Prioritas Warga */}
-                  <div className="rukunin-stagger-item rukunin-stagger-2 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {/* Menu Aksi Cepat Layanan Warga (tanpa duplikasi dengan tombol Tagihan, Siaga, & Ronda) */}
+                  <div className="rukunin-stagger-item rukunin-stagger-2 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     {[
-                      { label: 'SOS Darurat', icon: Siren, danger: true, onClick: () => navigateResidentTab('siaga', 'sos') },
-                      { label: 'Walkie-Talkie', icon: Radio, onClick: () => navigateResidentTab('siaga', 'ptt') },
-                      {
-                        label: 'Bayar Iuran',
-                        icon: Receipt,
-                        onClick: () => {
-                          setBillsSubTab('invoices');
-                          navigateResidentTab('bills');
-                        },
-                      },
                       { label: 'Surat Pengantar', icon: FileText, onClick: () => navigateResidentTab('letters') },
                       { label: 'Lapor Warga', icon: MessageSquareWarning, onClick: () => navigateResidentTab('complaints') },
-                      { label: 'Piket Ronda', icon: CalendarClock, onClick: () => navigateResidentTab('siaga', 'ronda') },
+                      { label: 'Lapor Tamu', icon: UserCheck, onClick: () => navigateResidentTab('guests') },
+                      { label: 'Voting RT', icon: Vote, onClick: () => navigateResidentTab('polls') },
                     ].map((qa) => {
                       const Icon = qa.icon;
                       return (
@@ -1044,18 +1035,12 @@ export const ResidentPortal: React.FC<{
                           key={qa.label}
                           type="button"
                           onClick={qa.onClick}
-                          className={`rukunin-card-interactive rukunin-card-action rounded-2xl border p-3 text-left flex items-center gap-2.5 cursor-pointer ${
-                            qa.danger ? 'border-[#FCA5A5]/70 bg-[#FEF2F2]' : 'bg-white'
-                          }`}
+                          className="rukunin-card-interactive rukunin-card-action rounded-2xl border bg-white p-3 text-left flex items-center gap-2.5 cursor-pointer"
                         >
-                          <span
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                              qa.danger ? 'bg-[#DC2626] text-white' : 'bg-[#D6F7E8] text-[#0E3B2E]'
-                            }`}
-                          >
-                            <Icon className={`w-4 h-4 ${qa.danger ? 'text-white' : 'text-[#2E7D5B]'}`} />
+                          <span className="w-9 h-9 rounded-xl bg-[#D6F7E8] text-[#0E3B2E] flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4 text-[#2E7D5B]" />
                           </span>
-                          <span className={`text-xs font-bold leading-tight ${qa.danger ? 'text-[#991B1B]' : 'text-[#0E3B2E]'}`}>
+                          <span className="text-xs font-bold text-[#0E3B2E] leading-tight">
                             {qa.label}
                           </span>
                         </button>
@@ -1183,81 +1168,6 @@ export const ResidentPortal: React.FC<{
                     </div>
                     <span className="text-xs font-semibold text-[#2E765D] shrink-0">Lihat</span>
                   </button>
-
-                  {/* Quick Menu Buttons Warga */}
-                  <div className="rukunin-stagger-item rukunin-stagger-5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#52605A] mb-2.5">
-                      Menu Cepat Warga
-                    </p>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {[
-                        {
-                          id: 'bills' as const,
-                          label: 'Bayar Iuran',
-                          sub: unpaidInvoices.length > 0 ? `${unpaidInvoices.length} tagihan aktif` : 'Semua lunas',
-                          icon: Receipt,
-                          badge: unpaidInvoices.length,
-                          onClick: () => {
-                            setBillsSubTab('invoices');
-                            navigateResidentTab('bills');
-                          },
-                        },
-                        {
-                          id: 'notices' as const,
-                          label: 'Pengumuman',
-                          sub: `${data.announcements.length} info RT`,
-                          icon: Megaphone,
-                          badge: 0,
-                          onClick: () => navigateResidentTab('notices'),
-                        },
-                        {
-                          id: 'reports' as const,
-                          label: 'Laporan Kas',
-                          sub: 'Transparansi RT',
-                          icon: FileBarChart2,
-                          badge: 0,
-                          onClick: () => navigateResidentTab('reports'),
-                        },
-                        {
-                          id: 'profile' as const,
-                          label: 'Profil & Rumah',
-                          sub: data.resident?.houseCode || 'Data akun',
-                          icon: User,
-                          badge: 0,
-                          onClick: () => navigateResidentTab('profile'),
-                        },
-                      ].map((item) => {
-                        const ItemIcon = item.icon;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={item.onClick}
-                            className={`rukunin-card-interactive rukunin-card-action rukunin-motif-grid rounded-2xl border p-3.5 text-left min-h-[96px] flex flex-col justify-between gap-2.5 cursor-pointer ${
-                              item.badge > 0
-                                ? 'border-[#2E765D]/50 bg-white'
-                                : 'bg-white'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2 w-full">
-                              <span className="w-9 h-9 rounded-xl bg-[#E8F1EE] text-[#173C35] flex items-center justify-center shrink-0">
-                                <ItemIcon className="w-4 h-4" />
-                              </span>
-                              {item.badge > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-[#B45309] text-white text-[10px] font-bold tabular-nums">
-                                  {item.badge}
-                                </span>
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#173C35] truncate">{item.label}</p>
-                              <p className="text-[11px] text-[#64748B] truncate mt-0.5">{item.sub}</p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
 
                   {/* Latest Notices Preview */}
                   <div className="rukunin-stagger-item rukunin-stagger-6 rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-5">
