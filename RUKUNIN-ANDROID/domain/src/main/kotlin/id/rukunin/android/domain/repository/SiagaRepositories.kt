@@ -4,8 +4,10 @@ import id.rukunin.android.core.common.AppResult
 import id.rukunin.android.domain.model.EmergencyType
 import id.rukunin.android.domain.model.MemberLocation
 import id.rukunin.android.domain.model.PttFloorUiState
+import id.rukunin.android.domain.model.RondaScheduleData
 import id.rukunin.android.domain.model.SafetyStatusType
 import id.rukunin.android.domain.model.SiagaBootstrapData
+import id.rukunin.android.domain.model.SiagaChannel
 import id.rukunin.android.domain.model.SiagaChatMessage
 import id.rukunin.android.domain.model.SiagaGroupMember
 import id.rukunin.android.domain.model.SosAlert
@@ -23,6 +25,7 @@ sealed interface SiagaLiveUpdate {
 
 interface SiagaRepository {
     suspend fun getBootstrap(): AppResult<SiagaBootstrapData>
+    suspend fun updateChannelAdminOnly(channelId: String, pttAdminOnly: Boolean): AppResult<SiagaChannel>
     suspend fun registerCurrentDevice(): AppResult<String>
     suspend fun getGroupMembers(groupId: String): AppResult<List<SiagaGroupMember>>
     suspend fun getGroupMessages(groupId: String): AppResult<List<SiagaChatMessage>>
@@ -42,6 +45,11 @@ interface SiagaRepository {
     suspend fun pushLocationUpdate(shareId: String): AppResult<Unit>
     suspend fun getGroupLocations(groupId: String): AppResult<Pair<List<MemberLocation>, String?>>
     suspend fun updateMyStatus(status: SafetyStatusType, note: String?): AppResult<Unit>
+    suspend fun getRondaSchedule(): AppResult<RondaScheduleData>
+    suspend fun assignRonda(dayOfWeek: Int, residentId: String): AppResult<Unit>
+    suspend fun removeRondaAssignment(assignmentId: String): AppResult<Unit>
+    suspend fun autoGenerateRonda(): AppResult<Unit>
+    suspend fun remindRonda(): AppResult<String>
 }
 
 interface SiagaPttController {
@@ -52,7 +60,12 @@ interface SiagaPttController {
 
     suspend fun connectRealtime()
     fun disconnectRealtime()
-    fun requestAndTransmit(groupId: String, channelId: String, priority: String = "normal")
+    fun requestAndTransmit(
+        groupId: String,
+        channelId: String,
+        priority: String = "normal",
+        allowTransmit: Boolean = true,
+    )
     fun stopTransmitting(channelId: String)
     fun setSpeakerMuted(muted: Boolean)
 }

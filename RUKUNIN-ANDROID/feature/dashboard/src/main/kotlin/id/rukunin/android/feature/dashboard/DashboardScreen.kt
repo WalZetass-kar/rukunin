@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.rukunin.android.core.common.MoneyFormatter
+import id.rukunin.android.core.designsystem.components.BotanicalForestBackdrop
 import id.rukunin.android.core.designsystem.components.RukuninBrandMark
 import id.rukunin.android.core.designsystem.components.RukuninCard
 import id.rukunin.android.core.designsystem.components.RukuninCompactQuickTile
@@ -116,7 +117,7 @@ fun DashboardRoute(
             ) {
                 RukuninBrandMark(modifier = Modifier.size(38.dp))
                 Text(
-                    text = "Rukunin",
+                    text = "RuangRT",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = RukuninColors.CharcoalText,
                 )
@@ -163,27 +164,13 @@ fun DashboardRoute(
             }
         }
 
-        // 2. Greeting Header
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = active.tenantName.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
-                ),
-                color = RukuninColors.SecondaryGreen,
-            )
-            Text(
-                text = "${timeGreeting()}, $firstName",
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                color = RukuninColors.CharcoalText,
-            )
-            Text(
-                text = "Semua urusan warga, dalam satu tempat.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = RukuninColors.MutedSlate,
-            )
-        }
+        // 2. Clean Green Welcome Card (Khusus menyambut user siapapun, tanpa tombol di dalamnya, corak pohon asri)
+        WelcomeHeroCard(
+            tenantName = active.tenantName,
+            rolePill = active.role.labelId,
+            greetingTitle = "${timeGreeting()}, $firstName",
+            subtitle = "Selamat datang di lingkungan hijau ${active.tenantName}. Semua urusan warga dalam satu tempat.",
+        )
 
         if (state.isLoading) {
             RukuninDashboardSkeleton()
@@ -224,7 +211,7 @@ fun DashboardRoute(
 
                 // 4. Rukunin Siaga Soft Card
                 SiagaHomeCard(
-                    badgeText = "Siap di Phase 4",
+                    badgeText = "Walkie • SOS • Ronda",
                     onClick = onNavigateToSiaga,
                 )
 
@@ -321,7 +308,7 @@ fun DashboardRoute(
 
                 // 4. Rukunin Siaga Soft Card
                 SiagaHomeCard(
-                    badgeText = if (state.householdCount > 0) "${state.householdCount} rumah • Phase 4" else "Siap di Phase 4",
+                    badgeText = if (state.householdCount > 0) "${state.householdCount} rumah • Siaga" else "Walkie • SOS • Ronda",
                     onClick = onNavigateToSiaga,
                 )
 
@@ -394,6 +381,70 @@ fun DashboardRoute(
 }
 
 @Composable
+private fun WelcomeHeroCard(
+    tenantName: String,
+    rolePill: String,
+    greetingTitle: String,
+    subtitle: String,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = RukuninColors.BrandForestGreen,
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            BotanicalForestBackdrop(modifier = Modifier.matchParentSize())
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = tenantName.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                        ),
+                        color = Color(0xFFA7F3D0),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = rolePill,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White.copy(alpha = 0.94f),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = greetingTitle,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.84f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun HeroSummaryCard(
     titleLeft: String,
     pillText: String,
@@ -408,7 +459,9 @@ private fun HeroSummaryCard(
         shape = RoundedCornerShape(16.dp),
         color = RukuninColors.BrandForestGreen,
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            BotanicalForestBackdrop(modifier = Modifier.matchParentSize())
+            Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -477,6 +530,7 @@ private fun HeroSummaryCard(
                     )
                 }
             }
+            }
         }
     }
 }
@@ -530,7 +584,7 @@ private fun SiagaHomeCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Rukunin Siaga",
+                    text = "RuangRT Siaga",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = RukuninColors.CharcoalText,
                 )
@@ -565,7 +619,7 @@ private fun SiagaHomeCard(
 
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = "Buka Rukunin Siaga",
+                contentDescription = "Buka RuangRT Siaga",
                 tint = RukuninColors.SecondaryGreen,
             )
         }

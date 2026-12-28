@@ -72,7 +72,14 @@ async function ensureCloudflaredBinary() {
 }
 
 async function startCloudflaredTunnel(attempt = 1) {
-  if (isShuttingDown || process.env.DISABLE_CLOUDFLARED === 'true') {
+  const token = process.env.CLOUDFLARE_TUNNEL_TOKEN?.trim();
+  const quickTunnelRequested = process.env.ENABLE_CLOUDFLARED_QUICK_TUNNEL === 'true';
+
+  if (
+    isShuttingDown ||
+    process.env.DISABLE_CLOUDFLARED === 'true' ||
+    (!token && !quickTunnelRequested)
+  ) {
     return;
   }
 
@@ -80,7 +87,6 @@ async function startCloudflaredTunnel(attempt = 1) {
     const binPath = await ensureCloudflaredBinary();
     if (!binPath || isShuttingDown) return;
 
-    const token = process.env.CLOUDFLARE_TUNNEL_TOKEN?.trim();
     const args = token
       ? ['tunnel', '--no-autoupdate', 'run', '--token', token]
       : ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`];
@@ -149,7 +155,10 @@ async function startCloudflaredTunnel(attempt = 1) {
 
 const serverChild = spawn(process.execPath, ['--import', 'tsx', 'server.ts'], {
   stdio: 'inherit',
-  env: process.env,
+  env: {
+    ...process.env,
+    NODE_ENV: process.env.NODE_ENV || 'production',
+  },
 });
 
 setTimeout(() => {

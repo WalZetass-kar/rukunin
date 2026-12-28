@@ -101,6 +101,8 @@ class SubmitJoinRequestUseCase @Inject constructor(
         phone: String?,
         houseCode: String?,
         note: String?,
+        latitude: Double? = null,
+        longitude: Double? = null,
     ): AppResult<AuthSession> {
         if (fullName.trim().length < 2) {
             return AppResult.Failure(AppError.Validation("Nama lengkap minimal 2 karakter."))
@@ -111,6 +113,8 @@ class SubmitJoinRequestUseCase @Inject constructor(
             phone = phone?.trim()?.takeIf { it.isNotEmpty() },
             requestedHouseCode = houseCode?.trim()?.takeIf { it.isNotEmpty() },
             note = note?.trim()?.takeIf { it.isNotEmpty() },
+            latitude = latitude,
+            longitude = longitude,
         )
     }
 }

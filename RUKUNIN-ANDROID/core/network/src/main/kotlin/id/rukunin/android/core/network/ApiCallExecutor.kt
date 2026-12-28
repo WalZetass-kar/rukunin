@@ -30,11 +30,11 @@ class ApiCallExecutor @Inject constructor(
                 AppResult.Failure(parseHttpError(response.code(), response.errorBody()?.string()))
             }
         } catch (ex: UnknownHostException) {
-            AppResult.Failure(AppError.NetworkUnavailable("Server Rukunin tidak terjangkau (${ex.message ?: "DNS gagal"}). Cek internet atau URL tunnel server."))
+            AppResult.Failure(AppError.NetworkUnavailable("Server RuangRT tidak terjangkau (${ex.message ?: "DNS gagal"}). Cek internet atau URL tunnel server."))
         } catch (_: ConnectException) {
-            AppResult.Failure(AppError.NetworkUnavailable("Gagal terhubung ke server Rukunin. Pastikan server/tunnel sedang aktif."))
+            AppResult.Failure(AppError.NetworkUnavailable("Gagal terhubung ke server RuangRT. Pastikan server/tunnel sedang aktif."))
         } catch (_: SocketTimeoutException) {
-            AppResult.Failure(AppError.NetworkUnavailable("Koneksi ke server Rukunin habis waktu. Coba beberapa saat lagi."))
+            AppResult.Failure(AppError.NetworkUnavailable("Koneksi ke server RuangRT habis waktu. Coba beberapa saat lagi."))
         } catch (_: IOException) {
             AppResult.Failure(AppError.NetworkUnavailable())
         } catch (ex: Exception) {
@@ -52,7 +52,7 @@ class ApiCallExecutor @Inject constructor(
             403 -> "Anda tidak memiliki izin akses."
             404 -> "Data tidak ditemukan."
             429 -> "Terlalu banyak permintaan. Coba beberapa saat lagi."
-            in 500..599 -> "Server Rukunin sedang mengalami gangguan."
+            in 500..599 -> "Server RuangRT sedang mengalami gangguan."
             else -> "Permintaan gagal ($httpCode)."
         }
 

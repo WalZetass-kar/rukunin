@@ -8,7 +8,9 @@ import id.rukunin.android.domain.model.Expense
 import id.rukunin.android.domain.model.FeeType
 import id.rukunin.android.domain.model.FinancialSummary
 import id.rukunin.android.domain.model.Household
+import id.rukunin.android.domain.model.InvitationSummary
 import id.rukunin.android.domain.model.Invoice
+import id.rukunin.android.domain.model.JoinRequestSummary
 import id.rukunin.android.domain.model.LedgerEntry
 import id.rukunin.android.domain.model.Payment
 import id.rukunin.android.domain.model.PaymentAllocation
@@ -18,11 +20,14 @@ import id.rukunin.android.domain.model.ResidentPortalData
 interface ResidentRepository {
     suspend fun getResidentPortal(): AppResult<ResidentPortalData>
     suspend fun updateOwnProfile(fullName: String, phone: String?): AppResult<Unit>
+    suspend fun updateOwnHouseLocation(latitude: Double?, longitude: Double?): AppResult<Unit>
     suspend fun getHouseholds(): AppResult<List<Household>>
     suspend fun createHousehold(
         houseCode: String,
         addressDetail: String?,
         occupancyStatus: String,
+        latitude: Double? = null,
+        longitude: Double? = null,
         primaryResidentName: String?,
         primaryResidentPhone: String?,
         primaryResidentNik: String? = null,
@@ -39,6 +44,14 @@ interface ResidentRepository {
         houseCode: String,
         addressDetail: String?,
         occupancyStatus: String,
+        latitude: Double? = null,
+        longitude: Double? = null,
+    ): AppResult<Unit>
+
+    suspend fun updateHouseholdLocation(
+        householdId: String,
+        latitude: Double?,
+        longitude: Double?,
     ): AppResult<Unit>
 
     suspend fun deleteHousehold(householdId: String): AppResult<Unit>
@@ -75,10 +88,26 @@ interface ResidentRepository {
     ): AppResult<Unit>
 
     suspend fun deleteResident(residentId: String): AppResult<Unit>
+
+    suspend fun getInvitations(): AppResult<List<InvitationSummary>>
+    suspend fun createInvitation(purpose: String = "resident_join", assignedRole: String = "resident", expiresInDays: Int = 14): AppResult<Unit>
+    suspend fun revokeInvitation(invitationId: String): AppResult<Unit>
+    suspend fun getJoinRequests(): AppResult<List<JoinRequestSummary>>
+    suspend fun approveJoinRequest(joinRequestId: String, createHouseholdFromRequest: Boolean = true): AppResult<Unit>
+    suspend fun rejectJoinRequest(joinRequestId: String, reason: String): AppResult<Unit>
 }
 
 interface BillingRepository {
     suspend fun getFeeTypes(): AppResult<List<FeeType>>
+    suspend fun createFeeType(
+        cashAccountId: String,
+        name: String,
+        amount: String,
+        frequency: String = "monthly",
+        dueDay: Int = 10,
+    ): AppResult<Unit>
+
+    suspend fun setFeeTypeActive(feeTypeId: String, isActive: Boolean): AppResult<Unit>
     suspend fun getInvoices(): AppResult<List<Invoice>>
     suspend fun generateInvoices(
         feeTypeId: String,

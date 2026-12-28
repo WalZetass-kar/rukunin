@@ -9,7 +9,7 @@ import {
 import { apiJson } from '../../lib/firebase.ts';
 import { useSiagaRealtime } from '../../hooks/useSiagaRealtime.ts';
 import { SiagaWorkspaceSkeleton } from '../Skeletons.tsx';
-import { ConfirmDialog } from '../UIPrimitives.tsx';
+import { AnimatedNumber, ConfirmDialog, GreenBotanicalBackdrop } from '../UIPrimitives.tsx';
 import {
   EMERGENCY_TYPE_META,
   formatRelativeTimeId,
@@ -23,6 +23,7 @@ import { SosPanel } from './SosPanel.tsx';
 import { ChatMembersPanel } from './ChatMembersPanel.tsx';
 import { LocationMapPanel } from './LocationMapPanel.tsx';
 import { GovernancePanel } from './GovernancePanel.tsx';
+import { RondaPanel } from './RondaPanel.tsx';
 
 interface SiagaWorkspaceProps {
   subTab: SiagaSubTab;
@@ -85,7 +86,7 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
         setStatusNote(res.me.safetyStatus.statusNote);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat modul Rukunin Siaga.');
+      setError(err instanceof Error ? err.message : 'Gagal memuat modul RuangRT Siaga.');
     } finally {
       setLoading(false);
     }
@@ -180,7 +181,8 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
         env.event === 'sos.acknowledged' ||
         env.event === 'sos.escalated' ||
         env.event === 'sos.resolved' ||
-        env.event === 'member.status_changed'
+        env.event === 'member.status_changed' ||
+        env.event === 'channel.updated'
       ) {
         if (
           (env.event === 'sos.triggered' || env.event === 'sos.created' || env.event === 'sos.escalated') &&
@@ -190,7 +192,7 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
         ) {
           const titleText =
             env.event === 'sos.escalated'
-              ? 'Eskalasi SOS Darurat Rukunin'
+              ? 'Eskalasi SOS Darurat RuangRT'
               : `SOS Darurat: ${String(env.data.title ?? 'Laporan Baru')}`;
           const bodyText =
             env.event === 'sos.escalated'
@@ -239,7 +241,7 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
   if (error && !data) {
     return (
       <div className="rounded-2xl border border-[#DC2626]/30 bg-red-50 p-5 text-sm text-[#DC2626] space-y-3">
-        <p className="font-semibold">Modul Rukunin Siaga belum dapat dimuat</p>
+        <p className="font-semibold">Modul RuangRT Siaga belum dapat dimuat</p>
         <p className="text-xs">{error}</p>
         <button
           type="button"
@@ -265,40 +267,40 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
   const myStatusKey: SafetyStatusValue = data.me.safetyStatus?.safetyStatus ?? 'unknown';
   const myStatusMeta = SAFETY_STATUS_META[myStatusKey];
 
+  const isResident = role === 'resident';
+  const effectiveSubTab: SiagaSubTab = isResident && subTab === 'governance' ? 'overview' : subTab;
+
   return (
     <div className="space-y-5">
-      {/* Global Active SOS Alert Banner inside Siaga */}
-      {activeSosCount > 0 && subTab !== 'sos' && (
-        <div className="rounded-2xl border border-[#DC2626]/40 bg-[#FEF2F2] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <Siren className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-bold text-[#991B1B]">
-                {activeSosCount} Sinyal SOS Darurat Aktif di Lingkungan
-              </p>
-              <p className="text-xs text-[#7F1D1D] mt-0.5">
-                Terbaru: {EMERGENCY_TYPE_META[data.activeSos[0].emergencyType]?.label} oleh{' '}
-                <span className="font-semibold">{data.activeSos[0].senderName}</span> (
-                {formatRelativeTimeId(data.activeSos[0].triggeredAt)})
-              </p>
-            </div>
+      {/* Compact Single-Line Active SOS Strip inside Siaga */}
+      {activeSosCount > 0 && effectiveSubTab !== 'sos' && (
+        <div className="no-print rukunin-card-emergency rukunin-emergency-active rounded-xl border px-3 py-2 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <Siren className="w-4 h-4 text-[#DC2626] shrink-0" />
+            <p className="text-xs text-[#7F1D1D] truncate">
+              <strong className="text-[#991B1B]">{activeSosCount} SOS Aktif</strong>
+              {' · '}
+              {EMERGENCY_TYPE_META[data.activeSos[0].emergencyType]?.shortLabel || 'Darurat'} —{' '}
+              <span className="font-semibold">{data.activeSos[0].senderName}</span>
+            </p>
           </div>
           <button
             type="button"
             onClick={() => onSubTabChange('sos')}
-            className="min-h-[40px] px-4 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+            className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
           >
-            Buka Respon SOS
+            Respon
           </button>
         </div>
       )}
 
       {/* SUBTAB 1: RINGKASAN SIAGA */}
-      {subTab === 'overview' && (
+      {effectiveSubTab === 'overview' && (
         <div className="space-y-6">
           {/* Header Hero Strip */}
-          <div className="rounded-2xl bg-[#173C35] text-white p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div>
+          <div className="rukunin-stagger-item rukunin-stagger-1 relative overflow-hidden rounded-2xl bg-[#173C35] bg-gradient-to-br from-[#173C35] via-[#1c4a41] to-[#235c51] text-white p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-[#2E765D]/35">
+            <GreenBotanicalBackdrop variant="siaga" />
+            <div className="relative z-10">
               <div className="inline-flex items-center gap-2 text-xs text-white/80">
                 {realtime.connectionState === 'connected' ? (
                   <>
@@ -317,7 +319,7 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
                 )}
               </div>
               <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight">
-                Rukunin Siaga
+                RuangRT Siaga
               </h1>
             </div>
 
@@ -338,52 +340,60 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
             )}
           </div>
 
-          {/* 4 Key Operational Metrics */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <p className="text-xs text-[#64748B]">Anggota Online</p>
+          {/* Key Operational Metrics (Hide admin-only Node Bridge metric for residents) */}
+          <div className={`grid grid-cols-2 ${isResident ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-4`}>
+            <div className="rukunin-stagger-item rukunin-stagger-2 rukunin-card-interactive rukunin-card-stat rukunin-motif-siaga rounded-2xl border bg-white p-4">
+              <p className="text-xs font-medium text-[#64748B]">Anggota Online</p>
               <p className="mt-1 text-2xl font-bold text-[#173C35] tabular-nums">
-                {realtime.onlineUsers.length}
+                <AnimatedNumber value={realtime.onlineUsers.length} />
               </p>
               <p className="mt-1 text-[11px] text-[#2E765D]">Terhubung di {data.groups.length} grup</p>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <p className="text-xs text-[#64748B]">SOS Aktif</p>
+            <div
+              className={`rukunin-stagger-item rukunin-stagger-3 rukunin-card-interactive rukunin-motif-alert rounded-2xl border p-4 ${
+                activeSosCount > 0
+                  ? 'rukunin-card-emergency rukunin-emergency-active'
+                  : 'rukunin-card-stat bg-white'
+              }`}
+            >
+              <p className="text-xs font-medium text-[#64748B]">SOS Aktif</p>
               <p
                 className={`mt-1 text-2xl font-bold tabular-nums ${
                   activeSosCount > 0 ? 'text-[#DC2626]' : 'text-[#173C35]'
                 }`}
               >
-                {activeSosCount}
+                <AnimatedNumber value={activeSosCount} />
               </p>
               <p className="mt-1 text-[11px] text-[#64748B]">
                 {activeSosCount > 0 ? 'Membutuhkan tindak lanjut' : 'Lingkungan kondusif'}
               </p>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <p className="text-xs text-[#64748B]">Status Keselamatan</p>
+            <div className={`rukunin-stagger-item rukunin-stagger-4 rukunin-card-interactive rukunin-card-stat rukunin-motif-community rounded-2xl border bg-white p-4 ${isResident ? 'col-span-2 lg:col-span-1' : ''}`}>
+              <p className="text-xs font-medium text-[#64748B]">Status Keselamatan</p>
               <p className="mt-1 text-2xl font-bold text-[#173C35] tabular-nums">
-                {safeCount} Aman
+                <AnimatedNumber value={safeCount} /> Aman
               </p>
               <p className="mt-1 text-[11px] text-[#64748B]">
                 {needHelpCount > 0 ? `${needHelpCount} butuh bantuan` : 'Tidak ada laporan darurat'}
               </p>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <p className="text-xs text-[#64748B]">Node Bridge & Antrean</p>
-              <p className="mt-1 text-2xl font-bold text-[#173C35] tabular-nums">
-                {data.activeBridgeCount} Bridge
-              </p>
-              <p className="mt-1 text-[11px] text-[#64748B]">
-                {realtime.queuedCount > 0
-                  ? `${realtime.queuedCount} pesan menunggu sinkron`
-                  : 'Sinkronisasi lancar'}
-              </p>
-            </div>
+            {!isResident && (
+              <div className="rukunin-stagger-item rukunin-stagger-5 rukunin-card-interactive rukunin-card-stat rukunin-motif-grid rounded-2xl border bg-white p-4">
+                <p className="text-xs font-medium text-[#64748B]">Node Bridge & Antrean</p>
+                <p className="mt-1 text-2xl font-bold text-[#173C35] tabular-nums">
+                  <AnimatedNumber value={data.activeBridgeCount} /> Bridge
+                </p>
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  {realtime.queuedCount > 0
+                    ? `${realtime.queuedCount} pesan menunggu sinkron`
+                    : 'Sinkronisasi lancar'}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* My Safety Status Switcher */}
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+          <div className="rukunin-stagger-item rukunin-stagger-6 rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-5 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-bold text-[#173C35]">Status Keselamatan Saya</h2>
@@ -454,7 +464,7 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
         </div>
       )}
 
-      {subTab === 'ptt' && (
+      {effectiveSubTab === 'ptt' && (
         <WalkieTalkiePanel
           groups={data.groups}
           selectedGroupId={selectedGroupId}
@@ -469,7 +479,7 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
         />
       )}
 
-      {subTab === 'sos' && (
+      {effectiveSubTab === 'sos' && (
         <SosPanel
           tenantId={tenantId}
           groups={data.groups}
@@ -480,10 +490,19 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
           subscribe={realtime.subscribe}
           onSosMutated={() => void loadBootstrap()}
           onSosQueued={(totalQueued) => realtime.setQueuedCount((prev) => Math.max(prev, totalQueued))}
+          onOpenChat={() => onSubTabChange('chat')}
         />
       )}
 
-      {subTab === 'chat' && (
+      {effectiveSubTab === 'ronda' && (
+        <RondaPanel
+          userRole={role}
+          tenantName={data.me.tenantName}
+          onOpenWalkieTalkie={() => onSubTabChange('ptt')}
+        />
+      )}
+
+      {effectiveSubTab === 'chat' && (
         <ChatMembersPanel
           tenantId={tenantId}
           groups={data.groups}
@@ -501,7 +520,7 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
         />
       )}
 
-      {subTab === 'map' && (
+      {effectiveSubTab === 'map' && (
         <LocationMapPanel
           groups={data.groups}
           selectedGroupId={selectedGroupId}
@@ -517,7 +536,7 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
         />
       )}
 
-      {subTab === 'governance' && (
+      {!isResident && effectiveSubTab === 'governance' && (
         <GovernancePanel
           groups={data.groups}
           selectedGroupId={selectedGroupId}

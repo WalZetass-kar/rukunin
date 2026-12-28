@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import id.rukunin.android.core.common.AppResult
+import id.rukunin.android.core.location.LocationTracker
 import id.rukunin.android.domain.model.Household
 import id.rukunin.android.domain.repository.ResidentRepository
 import id.rukunin.android.domain.usecase.CreateHouseholdWithResidentUseCase
@@ -17,6 +18,7 @@ import javax.inject.Inject
 data class ResidentsUiState(
     val isLoading: Boolean = true,
     val isSubmitting: Boolean = false,
+    val isLocating: Boolean = false,
     val query: String = "",
     val households: List<Household> = emptyList(),
     val errorMessage: String? = null,
@@ -27,6 +29,7 @@ data class ResidentsUiState(
 class ResidentsViewModel @Inject constructor(
     private val residentRepository: ResidentRepository,
     private val createHouseholdUseCase: CreateHouseholdWithResidentUseCase,
+    private val locationTracker: LocationTracker,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ResidentsUiState())
@@ -50,6 +53,8 @@ class ResidentsViewModel @Inject constructor(
         houseCode: String,
         address: String,
         occupancyStatus: String = "occupied",
+        latitude: Double? = null,
+        longitude: Double? = null,
         residentName: String,
         phone: String,
         nik: String? = null,
@@ -67,6 +72,8 @@ class ResidentsViewModel @Inject constructor(
                     houseCode = houseCode,
                     addressDetail = address,
                     occupancyStatus = occupancyStatus,
+                    latitude = latitude,
+                    longitude = longitude,
                     primaryName = residentName,
                     primaryPhone = phone,
                     primaryNik = nik,
@@ -92,6 +99,8 @@ class ResidentsViewModel @Inject constructor(
         houseCode: String,
         address: String,
         occupancyStatus: String,
+        latitude: Double? = null,
+        longitude: Double? = null,
     ) {
         viewModelScope.launch {
             if (houseCode.trim().isEmpty()) {
@@ -105,6 +114,8 @@ class ResidentsViewModel @Inject constructor(
                     houseCode = houseCode.trim(),
                     addressDetail = address.trim().takeIf { it.isNotEmpty() },
                     occupancyStatus = occupancyStatus,
+                    latitude = latitude,
+                    longitude = longitude,
                 )
             ) {
                 is AppResult.Success -> {
@@ -112,6 +123,50 @@ class ResidentsViewModel @Inject constructor(
                     load()
                 }
                 is AppResult.Failure -> _uiState.update { it.copy(isSubmitting = false, errorMessage = res.error.message) }
+            }
+        }
+    }
+
+    fun updateHouseholdLocation(
+        householdId: String,
+        latitude: Double?,
+        longitude: Double?,
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
+            when (val res = residentRepository.updateHouseholdLocation(householdId, latitude, longitude)) {
+                is AppResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            successMessage = if (latitude != null && longitude != null) {
+                                "Titik koordinat rumah berhasil disimpan."
+                            } else {
+                                "Pin lokasi rumah berhasil dihapus."
+                            },
+                        )
+                    }
+                    load()
+                }
+                is AppResult.Failure -> _uiState.update { it.copy(isSubmitting = false, errorMessage = res.error.message) }
+            }
+        }
+    }
+
+    fun captureCurrentLocation(onCaptured: (Double, Double) -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLocating = true, errorMessage = null) }
+            val snap = locationTracker.captureOneShot(timeoutMs = 8_000L)
+            if (snap.latitude != null && snap.longitude != null) {
+                _uiState.update { it.copy(isLocating = false) }
+                onCaptured(snap.latitude!!, snap.longitude!!)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isLocating = false,
+                        errorMessage = "Gagal mengambil koordinat GPS. Pastikan izin lokasi & GPS aktif.",
+                    )
+                }
             }
         }
     }

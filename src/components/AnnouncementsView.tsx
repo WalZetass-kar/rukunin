@@ -277,7 +277,7 @@ export const AnnouncementsView: React.FC<{ role: string }> = ({ role }) => {
           {list.map((item) => (
             <article
               key={item.id}
-              className="rounded-xl border border-[#E2E8F0] bg-white p-5 hover:border-[#CBD5E1] transition-colors"
+              className="rukunin-card-interactive rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">

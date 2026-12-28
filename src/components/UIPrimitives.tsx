@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CheckCircle2,
   Clock,
   Download,
+  Inbox,
   RotateCcw,
   WifiOff,
   X,
@@ -12,42 +14,157 @@ import {
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall.ts';
 import { formatRupiah } from '../lib/format.ts';
 
-const STATUS_META: Record<
-  string,
-  { label: string; colorClass: string; icon: React.ComponentType<{ className?: string }> }
-> = {
-  paid: { label: 'Lunas', colorClass: 'text-[#2E765D]', icon: CheckCircle2 },
-  verified: { label: 'Terverifikasi', colorClass: 'text-[#2E765D]', icon: CheckCircle2 },
-  posted: { label: 'Terposting', colorClass: 'text-[#2E765D]', icon: CheckCircle2 },
-  approved: { label: 'Disetujui', colorClass: 'text-[#2E765D]', icon: CheckCircle2 },
-  active: { label: 'Aktif', colorClass: 'text-[#2E765D]', icon: CheckCircle2 },
-  occupied: { label: 'Dihuni', colorClass: 'text-[#2E765D]', icon: CheckCircle2 },
-  partially_paid: { label: 'Dibayar Sebagian', colorClass: 'text-[#D97706]', icon: Clock },
-  pending: { label: 'Menunggu Verifikasi', colorClass: 'text-[#D97706]', icon: Clock },
-  pending_approval: { label: 'Menunggu Persetujuan', colorClass: 'text-[#D97706]', icon: Clock },
-  unpaid: { label: 'Belum Dibayar', colorClass: 'text-[#64748B]', icon: Clock },
-  draft: { label: 'Draf', colorClass: 'text-[#64748B]', icon: Clock },
-  vacant: { label: 'Kosong', colorClass: 'text-[#64748B]', icon: Clock },
-  overdue: { label: 'Terlambat', colorClass: 'text-[#DC2626]', icon: AlertTriangle },
-  rejected: { label: 'Ditolak', colorClass: 'text-[#DC2626]', icon: XCircle },
-  cancelled: { label: 'Dibatalkan', colorClass: 'text-[#64748B]', icon: XCircle },
-  reversed: { label: 'Dikoreksi (Reversal)', colorClass: 'text-[#DC2626]', icon: RotateCcw },
-  voided: { label: 'Dibatalkan (Void)', colorClass: 'text-[#DC2626]', icon: RotateCcw },
-  inactive: { label: 'Nonaktif', colorClass: 'text-[#64748B]', icon: XCircle },
+type StatusTone = 'emerald' | 'amber' | 'red' | 'slate' | 'blue';
+
+const STATUS_TONE_CLASS: Record<StatusTone, string> = {
+  emerald: 'bg-[#D6F7E8] text-[#0E3B2E] border-[#9CD8BC]',
+  amber: 'bg-[#FDF6E8] text-[#A87128] border-[#F0D9AD]',
+  red: 'bg-[#FCEFEF] text-[#B85454] border-[#F2CCCC]',
+  blue: 'bg-[#E6F1FC] text-[#1D4ED8] border-[#BFDBFE]',
+  slate: 'bg-[#EFF4F1] text-[#52655E] border-[#D6E2DC]',
 };
 
-export const StatusLabel: React.FC<{ status: string }> = ({ status }) => {
-  const meta = STATUS_META[status] ?? {
-    label: status,
-    colorClass: 'text-[#64748B]',
+const SEMANTIC_TONE_MAP: Record<string, StatusTone> = {
+  success: 'emerald',
+  warning: 'amber',
+  danger: 'red',
+  info: 'blue',
+  neutral: 'slate',
+};
+
+const STATUS_META: Record<
+  string,
+  { label: string; tone: StatusTone; icon: React.ComponentType<{ className?: string }> }
+> = {
+  paid: { label: 'Lunas', tone: 'emerald', icon: CheckCircle2 },
+  verified: { label: 'Terverifikasi', tone: 'emerald', icon: CheckCircle2 },
+  posted: { label: 'Terposting', tone: 'emerald', icon: CheckCircle2 },
+  approved: { label: 'Disetujui', tone: 'emerald', icon: CheckCircle2 },
+  active: { label: 'Aktif', tone: 'emerald', icon: CheckCircle2 },
+  occupied: { label: 'Dihuni', tone: 'emerald', icon: CheckCircle2 },
+  partially_paid: { label: 'Dibayar Sebagian', tone: 'amber', icon: Clock },
+  pending: { label: 'Menunggu Verifikasi', tone: 'amber', icon: Clock },
+  pending_approval: { label: 'Menunggu Persetujuan', tone: 'amber', icon: Clock },
+  unpaid: { label: 'Belum Dibayar', tone: 'slate', icon: Clock },
+  draft: { label: 'Draf', tone: 'slate', icon: Clock },
+  vacant: { label: 'Kosong', tone: 'slate', icon: Clock },
+  overdue: { label: 'Terlambat', tone: 'red', icon: AlertTriangle },
+  rejected: { label: 'Ditolak', tone: 'red', icon: XCircle },
+  cancelled: { label: 'Dibatalkan', tone: 'slate', icon: XCircle },
+  reversed: { label: 'Dikoreksi (Reversal)', tone: 'red', icon: RotateCcw },
+  voided: { label: 'Dibatalkan (Void)', tone: 'red', icon: RotateCcw },
+  inactive: { label: 'Nonaktif', tone: 'slate', icon: XCircle },
+};
+
+export const StatusLabel: React.FC<{
+  status?: string;
+  tone?: 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+  children?: React.ReactNode;
+}> = ({ status, tone, children }) => {
+  if (tone && children !== undefined) {
+    const mappedTone = SEMANTIC_TONE_MAP[tone] ?? 'slate';
+    const Icon =
+      tone === 'success'
+        ? CheckCircle2
+        : tone === 'danger'
+          ? XCircle
+          : Clock;
+    return (
+      <span
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight whitespace-nowrap ${STATUS_TONE_CLASS[mappedTone]}`}
+      >
+        <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span>{children}</span>
+      </span>
+    );
+  }
+  const key = status ?? '';
+  const meta = STATUS_META[key] ?? {
+    label: key,
+    tone: 'slate' as StatusTone,
     icon: Clock,
   };
   const Icon = meta.icon;
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${meta.colorClass}`}>
-      <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight whitespace-nowrap ${STATUS_TONE_CLASS[meta.tone]}`}
+    >
+      <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
       <span>{meta.label}</span>
     </span>
+  );
+};
+
+export type IconBadgeTone = 'forest' | 'emerald' | 'amber' | 'red' | 'slate' | 'glass';
+
+const ICON_BADGE_CLASS: Record<IconBadgeTone, string> = {
+  forest: 'bg-[#3A6C5F] text-white border-[#4E8576]/40',
+  emerald: 'bg-[#E9F5EF] text-[#2F6A56] border-[#CBE3D6]',
+  amber: 'bg-[#FDF5E6] text-[#B47A2C] border-[#F1DAB0]',
+  red: 'bg-[#FCEFEF] text-[#C45D5D] border-[#F2CECE]',
+  slate: 'bg-[#EFF4F1] text-[#52655E] border-[#D8E3DD]',
+  glass: 'bg-white/18 text-[#E3F7EE] border-white/25',
+};
+
+export const IconBadge: React.FC<{
+  tone?: IconBadgeTone;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+  children: React.ReactNode;
+}> = ({ tone = 'emerald', size = 'md', className = '', children }) => {
+  const sizeClass =
+    size === 'sm' ? 'w-8 h-8 rounded-lg' : size === 'lg' ? 'w-11 h-11 rounded-xl' : 'w-9 h-9 rounded-xl';
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex items-center justify-center border shrink-0 ${sizeClass} ${ICON_BADGE_CLASS[tone]} ${className}`}
+    >
+      {children}
+    </span>
+  );
+};
+
+/** Compact inline SVG sparkline/area trend for Statistics & Financial KPI cards. */
+export const MiniSparkline: React.FC<{
+  values: number[];
+  color?: string;
+  height?: number;
+  className?: string;
+}> = ({ values, color = '#2E765D', height = 28, className = '' }) => {
+  const pts = values.length >= 2 ? values : [0, ...values, 0];
+  const min = Math.min(...pts);
+  const max = Math.max(...pts);
+  const span = max - min || 1;
+  const w = 112;
+  const padY = 4;
+  const innerH = height - padY * 2;
+  const coords = pts.map((v, i) => {
+    const x = (i / Math.max(1, pts.length - 1)) * w;
+    const y = padY + innerH - ((v - min) / span) * innerH;
+    return [Number(x.toFixed(1)), Number(y.toFixed(1))] as const;
+  });
+  const linePath = coords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ');
+  const areaPath = `${linePath} L${w} ${height} L0 ${height} Z`;
+  const [lastX, lastY] = coords[coords.length - 1];
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox={`0 0 ${w} ${height}`}
+      className={`w-24 shrink-0 overflow-visible ${className}`}
+      style={{ height }}
+    >
+      <path d={areaPath} fill={color} fillOpacity="0.11" />
+      <path
+        d={linePath}
+        fill="none"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx={lastX} cy={lastY} r="2.5" fill={color} />
+    </svg>
   );
 };
 
@@ -61,26 +178,166 @@ export const MoneyDisplay: React.FC<{
   return <span className={`font-mono-tabular tabular-nums ${className}`}>{prefix}{formatted}</span>;
 };
 
+/** Animates a numeric count once on initial appearance, respecting prefers-reduced-motion. */
+export const AnimatedNumber: React.FC<{
+  value: number;
+  format?: (val: number) => string;
+  className?: string;
+  durationMs?: number;
+}> = ({ value, format, className = '', durationMs = 460 }) => {
+  const safeTarget = Number.isFinite(value) ? value : 0;
+  const hasAnimatedRef = useRef(false);
+  const [display, setDisplay] = useState<number>(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return safeTarget;
+    }
+    return 0;
+  });
+
+  useEffect(() => {
+    if (
+      hasAnimatedRef.current ||
+      typeof window === 'undefined' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      hasAnimatedRef.current = true;
+      setDisplay(safeTarget);
+      return;
+    }
+
+    hasAnimatedRef.current = true;
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      // Cubic ease-out
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplay(safeTarget * eased);
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        setDisplay(safeTarget);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [safeTarget, durationMs]);
+
+  const text = format ? format(Math.round(display)) : String(Math.round(display));
+  return <span className={`font-mono-tabular tabular-nums ${className}`}>{text}</span>;
+};
+
+export const AnimatedMoneyDisplay: React.FC<{
+  amount: string | number;
+  className?: string;
+  direction?: 1 | -1;
+}> = ({ amount, className = '', direction }) => {
+  const numeric = typeof amount === 'number' ? amount : Number(String(amount).replace(/[^0-9.-]/g, '')) || 0;
+  const prefix = direction === 1 ? '+' : direction === -1 ? '-' : '';
+  return (
+    <AnimatedNumber
+      value={numeric}
+      className={className}
+      format={(v) => `${prefix}${formatRupiah(v)}`}
+    />
+  );
+};
+
 export const EmptyState: React.FC<{
+  icon?: React.ComponentType<{ className?: string }>;
   title: string;
   description: string;
   actionLabel?: string;
   onAction?: () => void;
-}> = ({ title, description, actionLabel, onAction }) => (
-  <div className="border border-dashed border-[#CBD5E1] bg-white rounded-xl py-12 px-6 text-center">
-    <h3 className="text-base font-semibold text-[#1F2937]">{title}</h3>
-    <p className="mt-1.5 text-sm text-[#64748B] max-w-md mx-auto leading-relaxed">{description}</p>
-    {actionLabel && onAction && (
-      <button
-        type="button"
-        onClick={onAction}
-        className="mt-5 inline-flex items-center justify-center rounded-lg bg-[#173C35] px-4 py-2 text-sm font-medium text-white hover:bg-[#1f4f46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E765D]/40 transition-colors whitespace-nowrap"
+}> = ({ icon: CustomIcon, title, description, actionLabel, onAction }) => {
+  const IconComp = CustomIcon ?? Inbox;
+  return (
+    <div className="rukunin-panel-swap rukunin-card-info rukunin-motif-community border border-dashed border-[#C2D1C9] bg-white rounded-2xl py-12 px-6 text-center">
+      <div className="mx-auto mb-3.5 w-11 h-11 rounded-xl bg-[#E8F3EE] border border-[#C7DFD3] text-[#173C35] flex items-center justify-center">
+        <IconComp className="w-5 h-5" aria-hidden="true" />
+      </div>
+      <h3 className="text-base font-bold text-[#173C35] tracking-tight">{title}</h3>
+      <p className="mt-1.5 text-sm text-[#52605A] max-w-md mx-auto leading-relaxed">{description}</p>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="mt-5 rukunin-btn-primary px-4 py-2.5 text-sm whitespace-nowrap"
+        >
+          {actionLabel}
+        </button>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Floating Toast Notification Popup (replaces inline layout-shifting success/error banners).
+ */
+export const FloatingToast: React.FC<{
+  message: string | null;
+  tone?: 'success' | 'error';
+  onClose: () => void;
+  durationMs?: number;
+}> = ({ message, tone = 'success', onClose, durationMs = 3600 }) => {
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(onClose, durationMs);
+    return () => window.clearTimeout(timer);
+  }, [message, durationMs, onClose]);
+
+  if (!message || typeof document === 'undefined') return null;
+
+  const isError = tone === 'error';
+  return createPortal(
+    <div
+      role="status"
+      aria-live="polite"
+      className="no-print fixed z-[1400] top-4 inset-x-3 sm:inset-x-auto sm:right-5 sm:top-5 flex justify-center sm:justify-end pointer-events-none"
+    >
+      <div
+        key={`${tone}-${message}`}
+        className={`pointer-events-auto rukunin-toast-enter relative overflow-hidden max-w-sm w-full sm:w-auto sm:min-w-[295px] rounded-2xl border px-4 py-3 shadow-[0_20px_44px_-14px_rgba(7,29,22,0.45)] flex items-start gap-3 ${
+          isError
+            ? 'bg-[#2B1417] border-[#F87171]/40 text-white'
+            : 'bg-[#0E3B2E] border-[#5EBE97]/45 text-white'
+        }`}
       >
-        {actionLabel}
-      </button>
-    )}
-  </div>
-);
+        <span
+          className={`rukunin-pop-in w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+            isError ? 'bg-[#DC2626]/30 text-[#FCA5A5]' : 'bg-[#5EBE97]/25 text-[#D6F7E8]'
+          }`}
+        >
+          {isError ? <XCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+        </span>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="text-xs sm:text-[13px] font-semibold leading-snug text-white break-words">
+            {message}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Tutup notifikasi"
+          className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 inline-flex items-center justify-center text-white/80 hover:text-white shrink-0 transition-colors"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+        <span
+          aria-hidden="true"
+          className={`rukunin-toast-bar absolute bottom-0 left-0 right-0 h-[2.5px] ${
+            isError ? 'bg-[#F87171]' : 'bg-[#5EBE97]'
+          }`}
+          style={{ ['--toast-duration' as string]: `${durationMs}ms` }}
+        />
+      </div>
+    </div>,
+    document.body,
+  );
+};
 
 export const Modal: React.FC<{
   open: boolean;
@@ -90,47 +347,63 @@ export const Modal: React.FC<{
   children: React.ReactNode;
   maxWidth?: string;
   zIndexClass?: string;
-}> = ({ open, onClose, title, subtitle, children, maxWidth = 'max-w-2xl', zIndexClass = 'z-50' }) => {
+}> = ({ open, onClose, title, subtitle, children, maxWidth = 'max-w-2xl', zIndexClass = 'z-[1100]' }) => {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
+
+  const modalNode = (
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-end sm:items-center justify-center bg-[#0F2924]/45 backdrop-blur-[2px] p-0 sm:p-4`}
+      className={`rukunin-modal-backdrop fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#0D221E]/45 backdrop-blur-[3px] p-3.5 sm:p-4 overflow-y-auto`}
       role="dialog"
       aria-modal="true"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`w-full ${maxWidth} bg-white rounded-t-2xl sm:rounded-xl border border-[#E2E8F0] shadow-xl max-h-[90vh] flex flex-col`}>
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[#E2E8F0]">
-          <div>
-            <h2 className="text-base font-semibold text-[#173C35]">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-xs text-[#64748B]">{subtitle}</p>}
+      <div
+        className={`rukunin-modal-panel w-full ${maxWidth} bg-white rounded-2xl border border-[#D4E0DA] max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden`}
+        style={{ boxShadow: 'var(--shadow-modal)' }}
+      >
+        <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 bg-[#F7FAF8] border-b border-[#E2EAE6]">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold tracking-tight text-[#173C35]">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-xs text-[#52605A] leading-relaxed">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup dialog"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#1F2937] hover:bg-[#F5F7F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E765D]/40 transition-colors"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-transparent text-[#52605A] hover:text-[#173C35] hover:bg-white hover:border-[#DCE5E0] transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-5 overflow-y-auto">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain flex-1 min-h-0">
+          {children}
+        </div>
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 };
 
 export const ConfirmDialog: React.FC<{
@@ -169,7 +442,7 @@ export const ConfirmDialog: React.FC<{
   const canSubmit = !requireReason || reason.trim().length >= 3;
 
   return (
-    <Modal open={open} onClose={onCancel} title={title} maxWidth="max-w-md" zIndexClass="z-[70]">
+    <Modal open={open} onClose={onCancel} title={title} maxWidth="max-w-md" zIndexClass="z-[1200]">
       <p className="text-sm text-[#475569] leading-relaxed">{description}</p>
       {requireReason && (
         <div className="mt-4">
@@ -183,12 +456,12 @@ export const ConfirmDialog: React.FC<{
           />
         </div>
       )}
-      <div className="mt-6 flex items-center justify-end gap-2.5">
+      <div className="mt-6 pt-4 border-t border-[#E6EEEA] flex flex-wrap items-center justify-end gap-2.5">
         <button
           type="button"
           onClick={onCancel}
           disabled={loading}
-          className="px-4 py-2 text-sm font-medium text-[#475569] border border-[#E2E8F0] rounded-lg hover:bg-[#F5F7F4] transition-colors whitespace-nowrap"
+          className="rukunin-btn-outline px-4 py-2 text-sm whitespace-nowrap"
         >
           Batal
         </button>
@@ -196,8 +469,8 @@ export const ConfirmDialog: React.FC<{
           type="button"
           disabled={!canSubmit || loading}
           onClick={() => onConfirm(requireReason ? reason.trim() : undefined)}
-          className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors whitespace-nowrap disabled:opacity-50 ${
-            danger ? 'bg-[#DC2626] hover:bg-[#b91c1c]' : 'bg-[#173C35] hover:bg-[#1f4f46]'
+          className={`px-4 py-2 text-sm whitespace-nowrap disabled:opacity-50 ${
+            danger ? 'rukunin-btn-danger' : 'rukunin-btn-primary'
           }`}
         >
           {loading ? 'Memproses...' : confirmLabel}
@@ -249,13 +522,13 @@ export const PWAInstallButton: React.FC<{ variant?: 'light' | 'dark' }> = ({ var
         <Modal
           open={showIOSGuide}
           onClose={() => setShowIOSGuide(false)}
-          title="Pasang Rukunin di iPhone / iPad"
+          title="Pasang RuangRT di iPhone / iPad"
           maxWidth="max-w-sm"
         >
           <ol className="space-y-2.5 text-sm text-[#475569] list-decimal list-inside">
             <li>Ketuk tombol <strong>Bagikan (Share)</strong> di bilah bawah Safari.</li>
             <li>Gulir ke bawah lalu pilih <strong>Tambahkan ke Layar Utama (Add to Home Screen)</strong>.</li>
-            <li>Ketuk <strong>Tambah</strong> untuk membuka Rukunin seperti aplikasi native.</li>
+            <li>Ketuk <strong>Tambah</strong> untuk membuka RuangRT seperti aplikasi native.</li>
           </ol>
           <button
             type="button"
@@ -271,6 +544,8 @@ export const PWAInstallButton: React.FC<{ variant?: 'light' | 'dark' }> = ({ var
 
   return null;
 };
+
+export { GreenBotanicalBackdrop } from './BotanicalOrnaments.tsx';
 
 export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();

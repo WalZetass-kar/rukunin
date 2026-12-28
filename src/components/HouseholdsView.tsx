@@ -1,9 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Home, Pencil, Plus, Search, SlidersHorizontal, Trash2, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Home, MapPin, Pencil, Plus, Search, SlidersHorizontal, Trash2, UserPlus, Users } from 'lucide-react';
 import { apiJson } from '../lib/firebase.ts';
 import { OCCUPANCY_LABELS } from '../lib/format.ts';
 import { TablePageSkeleton } from './Skeletons.tsx';
 import { ConfirmDialog, EmptyState, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
+import {
+  HouseLocationPicker,
+  HousesOverviewMap,
+  type HouseholdMapPinItem,
+  type LatLngPoint,
+} from './HouseLocationPicker.tsx';
 
 const OCCUPANCY_FILTER_OPTIONS = [
   { id: 'all', label: 'Semua Hunian' },
@@ -46,6 +52,8 @@ interface HouseholdItem {
   id: string;
   houseCode: string;
   addressDetail: string | null;
+  latitude: string | null;
+  longitude: string | null;
   occupancyStatus: string;
   outstandingAmount: string;
   residents: ResidentItem[];
@@ -74,6 +82,9 @@ export const HouseholdsView: React.FC = () => {
   const [houseCode, setHouseCode] = useState('');
   const [addressDetail, setAddressDetail] = useState('');
   const [occupancyStatus, setOccupancyStatus] = useState('occupied');
+  const [houseLocation, setHouseLocation] = useState<LatLngPoint | null>(null);
+  const [mapModalOpen, setMapModalOpen] = useState(false);
+  const [focusedMapHouseId, setFocusedMapHouseId] = useState<string | null>(null);
   const [primaryName, setPrimaryName] = useState('');
   const [primaryNik, setPrimaryNik] = useState('');
   const [primaryNoKk, setPrimaryNoKk] = useState('');
@@ -110,6 +121,7 @@ export const HouseholdsView: React.FC = () => {
     setHouseCode('');
     setAddressDetail('');
     setOccupancyStatus('occupied');
+    setHouseLocation(null);
     setPrimaryName('');
     setPrimaryNik('');
     setPrimaryNoKk('');
@@ -129,6 +141,9 @@ export const HouseholdsView: React.FC = () => {
     setHouseCode(house.houseCode);
     setAddressDetail(house.addressDetail ?? '');
     setOccupancyStatus(house.occupancyStatus);
+    const lat = house.latitude ? Number(house.latitude) : NaN;
+    const lng = house.longitude ? Number(house.longitude) : NaN;
+    setHouseLocation(Number.isFinite(lat) && Number.isFinite(lng) ? { latitude: lat, longitude: lng } : null);
     setError(null);
     setViewPage('house_form');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -188,6 +203,8 @@ export const HouseholdsView: React.FC = () => {
             houseCode,
             addressDetail: addressDetail || null,
             occupancyStatus,
+            latitude: houseLocation?.latitude ?? null,
+            longitude: houseLocation?.longitude ?? null,
           }),
         });
         setEditHouseTarget(null);
@@ -316,6 +333,8 @@ export const HouseholdsView: React.FC = () => {
             houseCode,
             addressDetail,
             occupancyStatus,
+            latitude: houseLocation?.latitude ?? null,
+            longitude: houseLocation?.longitude ?? null,
             primaryResidentName: primaryName,
             primaryResidentNik: primaryNik || null,
             primaryResidentNoKk: primaryNoKk || null,
@@ -511,6 +530,14 @@ export const HouseholdsView: React.FC = () => {
                 />
               </div>
             </div>
+
+            <HouseLocationPicker
+              latitude={houseLocation?.latitude ?? null}
+              longitude={houseLocation?.longitude ?? null}
+              onChange={setHouseLocation}
+              title="Titik Lokasi Rumah di Peta (Opsional)"
+              helperText="Tandai letak rumah pada peta supaya pengurus RT mudah menemukan lokasi warga."
+            />
 
             {!editHouseTarget && (
               <div className="pt-4 border-t border-[#E2E8F0] space-y-4">
@@ -855,6 +882,17 @@ export const HouseholdsView: React.FC = () => {
         </div>
         <button
           type="button"
+          onClick={() => {
+            setFocusedMapHouseId(null);
+            setMapModalOpen(true);
+          }}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E2E8F0] bg-white text-sm font-medium text-[#173C35] hover:bg-[#F5F7F4] whitespace-nowrap shrink-0"
+        >
+          <MapPin className="w-4 h-4 text-[#2E765D]" />
+          <span>Peta Rumah</span>
+        </button>
+        <button
+          type="button"
           onClick={openFilterModal}
           className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
             activeFilterCount > 0
@@ -929,6 +967,19 @@ export const HouseholdsView: React.FC = () => {
                         <td>
                           <div className="font-semibold text-[#173C35]">{h.houseCode}</div>
                           <div className="text-xs text-[#64748B]">{h.addressDetail || '-'}</div>
+                          {h.latitude && h.longitude && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFocusedMapHouseId(h.id);
+                                setMapModalOpen(true);
+                              }}
+                              className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#2E765D] hover:underline"
+                            >
+                              <MapPin className="w-3 h-3" />
+                              <span>Lihat Pin Lokasi</span>
+                            </button>
+                          )}
                         </td>
                         <td>
                           <div className="font-medium text-[#1F2937]">{primary?.fullName ?? 'Belum ada warga'}</div>
@@ -989,7 +1040,7 @@ export const HouseholdsView: React.FC = () => {
                 <div
                   key={h.id}
                   onClick={() => setSelectedHouse(h)}
-                  className="rounded-xl border border-[#E2E8F0] bg-white p-4 active:bg-[#F5F7F4]"
+                  className="rukunin-card-interactive rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-4 active:bg-[#F5F7F4]"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -1008,6 +1059,20 @@ export const HouseholdsView: React.FC = () => {
                     />
                   </div>
                   <div className="mt-2.5 flex items-center justify-end gap-2">
+                    {h.latitude && h.longitude && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFocusedMapHouseId(h.id);
+                          setMapModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium text-[#2E765D]"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        <span>Lokasi</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1229,6 +1294,66 @@ export const HouseholdsView: React.FC = () => {
         onConfirm={executeConfirmedAction}
         onCancel={() => setPendingAction(null)}
       />
+
+      <Modal
+        open={mapModalOpen}
+        onClose={() => setMapModalOpen(false)}
+        title="Peta Sebaran Rumah Warga"
+        maxWidth="max-w-3xl"
+      >
+        {(() => {
+          const pins: HouseholdMapPinItem[] = households
+            .map((h) => {
+              const lat = h.latitude ? Number(h.latitude) : NaN;
+              const lng = h.longitude ? Number(h.longitude) : NaN;
+              if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+              const primary = h.residents.find((r) => r.isPrimaryPayer) ?? h.residents[0];
+              return {
+                id: h.id,
+                houseCode: h.houseCode,
+                addressDetail: h.addressDetail,
+                primaryName: primary?.fullName ?? 'Belum ada warga',
+                latitude: lat,
+                longitude: lng,
+              };
+            })
+            .filter((p): p is HouseholdMapPinItem => Boolean(p));
+
+          if (pins.length === 0) {
+            return (
+              <div className="py-6 text-center space-y-2">
+                <p className="text-sm font-medium text-[#173C35]">Belum ada rumah dengan titik koordinat.</p>
+                <p className="text-xs text-[#64748B]">
+                  Warga dapat menandai lokasi rumahnya saat pendaftaran atau dari menu Profil Warga, maupun Anda atur di Edit Rumah.
+                </p>
+              </div>
+            );
+          }
+
+          const focused = focusedMapHouseId ? pins.find((p) => p.id === focusedMapHouseId) : null;
+          return (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52605A]">
+                <span>
+                  Menampilkan <strong>{pins.length}</strong> rumah bertitik lokasi dari {households.length} rumah terdaftar.
+                </span>
+                {focused && (
+                  <a
+                    href={`https://www.google.com/maps?q=${focused.latitude},${focused.longitude}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#2E765D] hover:underline"
+                  >
+                    <span>Buka {focused.houseCode} di Google Maps</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
+              </div>
+              <HousesOverviewMap pins={pins} focusedHouseId={focusedMapHouseId} />
+            </div>
+          );
+        })()}
+      </Modal>
     </div>
   );
 };

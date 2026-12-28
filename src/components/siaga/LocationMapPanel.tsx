@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { apiJson } from '../../lib/firebase.ts';
 import { ListRowsSkeleton } from '../Skeletons.tsx';
-import { ConfirmDialog, EmptyState } from '../UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast } from '../UIPrimitives.tsx';
 import {
   buildSafeOsmUrl,
   EMERGENCY_TYPE_META,
@@ -247,34 +247,41 @@ export const LocationMapPanel: React.FC<LocationMapPanelProps> = ({
     return items;
   }, [activeGroup, activeSos, currentUserId, locations]);
 
-  // Normalize lat/lng coordinates to 12%..88% SVG viewport coordinates
+  // Aspect-ratio-preserving coordinate projection into circular radar (radius 10..42% around center 50,50)
   const projectedPoints = useMemo(() => {
     if (plottedPoints.length === 0) return [];
     const lats = plottedPoints.map((p) => p.lat);
     const lngs = plottedPoints.map((p) => p.lng);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
-    const latSpan = Math.max(0.002, maxLat - minLat);
-    const lngSpan = Math.max(0.002, maxLng - minLng);
+    const centerLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+    const centerLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
+    const cosLat = Math.max(0.2, Math.cos((centerLat * Math.PI) / 180));
+
+    const deltas = plottedPoints.map((p) => ({
+      dx: (p.lng - centerLng) * cosLat,
+      dy: p.lat - centerLat,
+    }));
+    const maxRadius = Math.max(
+      0.0008,
+      ...deltas.map((d) => Math.hypot(d.dx, d.dy)),
+    );
 
     return plottedPoints.map((p, idx) => {
-      const x =
-        plottedPoints.length === 1
-          ? 50
-          : 15 + ((p.lng - minLng) / lngSpan) * 70;
-      const y =
-        plottedPoints.length === 1
-          ? 50
-          : 82 - ((p.lat - minLat) / latSpan) * 64;
-      // Small deterministic offset if two pins share exact same coords
-      const jitterX = plottedPoints.length > 1 && maxLng === minLng ? (idx % 3 - 1) * 8 : 0;
-      const jitterY = plottedPoints.length > 1 && maxLat === minLat ? (Math.floor(idx / 3) - 0.5) * 8 : 0;
+      if (plottedPoints.length === 1) {
+        return { ...p, x: 50, y: 50 };
+      }
+      const { dx, dy } = deltas[idx];
+      let nx = (dx / maxRadius) * 34;
+      let ny = -(dy / maxRadius) * 34;
+      // Deterministic tiny separation if two points share identical coordinates
+      if (Math.hypot(dx, dy) < 1e-7) {
+        const angle = (idx * 2 * Math.PI) / Math.max(1, plottedPoints.length);
+        nx = Math.cos(angle) * 10;
+        ny = Math.sin(angle) * 10;
+      }
       return {
         ...p,
-        x: Math.min(88, Math.max(12, x + jitterX)),
-        y: Math.min(86, Math.max(14, y + jitterY)),
+        x: Math.min(86, Math.max(14, 50 + nx)),
+        y: Math.min(84, Math.max(16, 50 + ny)),
       };
     });
   }, [plottedPoints]);
@@ -347,15 +354,20 @@ export const LocationMapPanel: React.FC<LocationMapPanelProps> = ({
       for (const pt of plottedPoints) {
         const isSos = pt.kind === 'sos';
         const isSelected = selectedPinKey === pt.key;
-        const bgColor = isSos ? '#DC2626' : pt.isMe ? '#2E765D' : '#173C35';
-        const ring = isSelected ? 'box-shadow:0 0 0 4px rgba(23,60,53,0.32);' : '';
+        const bgColor = isSos ? '#DC2626' : pt.isMe ? '#2E8B6E' : '#173C35';
+        const ring = isSelected ? 'box-shadow:0 0 0 5px rgba(46,139,110,0.34);' : 'box-shadow:0 2px 8px rgba(0,0,0,0.32);';
+        // Anchor exact bottom tip of pin strictly at coordinate (0,0) with zero drift
         const icon = L.divIcon({
           className: 'rukunin-siaga-pin',
-          html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-85%);">
-            <div style="width:28px;height:28px;border-radius:9999px;background:${bgColor};border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:11px;${ring}">${isSos ? '!' : '●'}</div>
-            <div style="margin-top:2px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,0.95);border:1px solid #E2E8F0;font-size:10px;font-weight:600;color:#173C35;white-space:nowrap;">${escapeHtml(pt.label)}</div>
+          html: `<div style="position:relative;width:0;height:0;">
+            <div style="position:absolute;left:0;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:auto;">
+              <div style="margin-bottom:3px;padding:2px 7px;border-radius:6px;background:rgba(15,35,30,0.92);border:1px solid rgba(167,243,208,0.45);font-size:10px;font-weight:700;color:#FFFFFF;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.28);">${escapeHtml(pt.label)}</div>
+              <div style="width:26px;height:26px;border-radius:9999px;background:${bgColor};border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:11px;${ring}">${isSos ? '!' : '●'}</div>
+              <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid ${bgColor};margin-top:-1px;"></div>
+            </div>
           </div>`,
           iconSize: [0, 0],
+          iconAnchor: [0, 0],
         });
 
         const marker = L.marker([pt.lat, pt.lng], { icon });
@@ -385,7 +397,7 @@ export const LocationMapPanel: React.FC<LocationMapPanelProps> = ({
   return (
     <div className="space-y-6">
       {/* Privacy-First Location Sharing Controls */}
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+      <div className="rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F1F5F9]">
           <div>
             <h2 className="text-sm font-bold text-[#173C35]">Berbagi Lokasi Selektif (Opt-In)</h2>
@@ -411,11 +423,7 @@ export const LocationMapPanel: React.FC<LocationMapPanelProps> = ({
             {error}
           </div>
         )}
-        {notice && (
-          <div className="rounded-lg border border-[#2E765D]/30 bg-[#ECFDF5] px-3.5 py-2.5 text-xs text-[#173C35]">
-            {notice}
-          </div>
-        )}
+        <FloatingToast message={notice} tone="success" onClose={() => setNotice(null)} />
 
         {myActiveShare ? (
           <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -483,7 +491,7 @@ export const LocationMapPanel: React.FC<LocationMapPanelProps> = ({
 
       {/* Interactive Neighborhood Coordinate Map + Pin List */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+        <div className="lg:col-span-7 rukunin-card-info rounded-2xl border bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-2">
               <Compass className="w-4 h-4 text-[#2E765D]" />
@@ -528,73 +536,135 @@ export const LocationMapPanel: React.FC<LocationMapPanelProps> = ({
           </div>
 
           {mapViewMode === 'osm' ? (
-            <div className="relative w-full h-[340px] rounded-xl border border-[#E2E8F0] bg-[#F5F7F4] overflow-hidden">
-              <div ref={mapContainerRef} className="w-full h-full z-0" />
-              {projectedPoints.length === 0 && (
-                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
-                  <div className="rounded-xl bg-white/95 border border-[#E2E8F0] px-4 py-3 text-center shadow-sm max-w-xs">
-                    <p className="text-xs font-semibold text-[#173C35]">Belum ada titik lokasi dibagikan</p>
-                    <p className="mt-0.5 text-[11px] text-[#64748B]">
-                      Nyalakan berbagi lokasi atau kirim SOS untuk memunculkan pin di peta.
-                    </p>
+            <div className="space-y-2.5">
+              <div className="relative isolate w-full h-[360px] rounded-xl border border-[#CBD5E1] bg-[#E8EFEA] overflow-hidden">
+                <div ref={mapContainerRef} className="w-full h-full z-0" />
+                {projectedPoints.length === 0 && (
+                  <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
+                    <div className="rounded-xl bg-white/95 border border-[#E2E8F0] px-4 py-3 text-center shadow-sm max-w-xs">
+                      <p className="text-xs font-semibold text-[#173C35]">Belum ada titik lokasi dibagikan</p>
+                      <p className="mt-0.5 text-[11px] text-[#64748B]">
+                        Nyalakan berbagi lokasi atau kirim SOS untuk memunculkan pin di peta.
+                      </p>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-[#52605A]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#2E8B6E]" /> Posisi Anda
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#173C35]" /> Warga / Ronda
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626]" /> Sinyal SOS
+                </span>
+              </div>
             </div>
           ) : (
-            <div className="relative w-full h-[340px] rounded-xl border border-[#E2E8F0] bg-[#F5F7F4] overflow-hidden">
-              {/* Subtle topographic radar grid (offline-safe fallback) */}
-              <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-                <defs>
-                  <pattern id="siaga-grid" width="10" height="10" patternUnits="userSpaceOnUse">
-                    <path d="M 10 0 L 0 0 0 10" fill="none" stroke="#CBD5E1" strokeWidth="0.25" />
-                  </pattern>
-                </defs>
-                <rect width="100" height="100" fill="url(#siaga-grid)" />
-                <circle cx="50" cy="50" r="18" fill="none" stroke="#94A3B8" strokeWidth="0.3" strokeDasharray="1.5 1.5" />
-                <circle cx="50" cy="50" r="36" fill="none" stroke="#94A3B8" strokeWidth="0.25" strokeDasharray="1.5 1.5" />
-              </svg>
+            <div className="space-y-2.5">
+              <div className="rukunin-radar-scope relative w-full h-[360px] rounded-xl border border-[#2C6E58]/60 overflow-hidden select-none">
+                {/* Tactical Concentric Radar Rings & Compass Crosshairs */}
+                <svg
+                  className="pointer-events-none absolute inset-0 w-full h-full"
+                  viewBox="0 0 360 360"
+                  preserveAspectRatio="xMidYMid meet"
+                >
+                  <defs>
+                    <radialGradient id="siaga-radar-bg" cx="50%" cy="50%" r="55%">
+                      <stop offset="0%" stopColor="#164A3B" stopOpacity="0.65" />
+                      <stop offset="65%" stopColor="#0D2B23" stopOpacity="0.92" />
+                      <stop offset="100%" stopColor="#081A15" stopOpacity="1" />
+                    </radialGradient>
+                  </defs>
+                  <rect width="360" height="360" fill="url(#siaga-radar-bg)" />
+                  {/* Concentric green range circles */}
+                  <circle cx="180" cy="180" r="42" fill="none" stroke="#34D399" strokeOpacity="0.34" strokeWidth="1" />
+                  <circle cx="180" cy="180" r="88" fill="none" stroke="#34D399" strokeOpacity="0.28" strokeWidth="1" strokeDasharray="4 4" />
+                  <circle cx="180" cy="180" r="134" fill="none" stroke="#34D399" strokeOpacity="0.25" strokeWidth="1" />
+                  <circle cx="180" cy="180" r="168" fill="none" stroke="#34D399" strokeOpacity="0.18" strokeWidth="1" strokeDasharray="2 6" />
+                  {/* Compass crosshairs */}
+                  <line x1="180" y1="12" x2="180" y2="348" stroke="#34D399" strokeOpacity="0.22" strokeWidth="1" />
+                  <line x1="12" y1="180" x2="348" y2="180" stroke="#34D399" strokeOpacity="0.22" strokeWidth="1" />
+                  <line x1="60" y1="60" x2="300" y2="300" stroke="#34D399" strokeOpacity="0.12" strokeWidth="1" />
+                  <line x1="300" y1="60" x2="60" y2="300" stroke="#34D399" strokeOpacity="0.12" strokeWidth="1" />
+                  {/* Center pulse core */}
+                  <circle cx="180" cy="180" r="4" fill="#6EE7B7" fillOpacity="0.9" />
+                  {/* Compass cardinal markers */}
+                  <text x="180" y="24" textAnchor="middle" fill="#6EE7B7" fontSize="10" fontWeight="700">U</text>
+                  <text x="180" y="346" textAnchor="middle" fill="#6EE7B7" fontSize="10" fontWeight="700" opacity="0.7">S</text>
+                  <text x="342" y="184" textAnchor="middle" fill="#6EE7B7" fontSize="10" fontWeight="700" opacity="0.7">T</text>
+                  <text x="18" y="184" textAnchor="middle" fill="#6EE7B7" fontSize="10" fontWeight="700" opacity="0.7">B</text>
+                </svg>
 
-              {projectedPoints.length === 0 ? (
-                <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-                  <ShieldCheck className="w-8 h-8 text-[#94A3B8]" />
-                  <p className="mt-2 text-sm font-semibold text-[#173C35]">Belum ada lokasi dibagikan</p>
-                  <p className="mt-1 text-xs text-[#64748B] max-w-xs">
-                    Titik posisi anggota ronda dan lokasi insiden SOS akan muncul otomatis di peta ini saat aktif.
-                  </p>
+                {/* Rotating Green Radar Sweep Beam */}
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="rukunin-radar-sweep w-[340px] h-[340px] rounded-full" />
                 </div>
-              ) : (
-                projectedPoints.map((pt) => {
-                  const isSelected = selectedPoint?.key === pt.key;
-                  const isSos = pt.kind === 'sos';
-                  return (
-                    <button
-                      key={pt.key}
-                      type="button"
-                      onClick={() => setSelectedPinKey(pt.key)}
-                      style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group focus:outline-none ${
-                        isSelected ? 'z-20' : 'z-10'
-                      }`}
-                    >
-                      <span
-                        className={`w-9 h-9 rounded-full flex items-center justify-center shadow-md border-2 border-white transition-transform ${
-                          isSos
-                            ? 'bg-[#DC2626] text-white'
-                            : pt.isMe
-                              ? 'bg-[#2E765D] text-white'
-                              : 'bg-[#173C35] text-white'
-                        } ${isSelected ? 'scale-115 ring-4 ring-[#173C35]/20' : 'group-hover:scale-105'}`}
+
+                {/* Status Badge Top-Left */}
+                <div className="pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#34D399]/35 bg-[#081A15]/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#6EE7B7]">
+                  <span className="h-2 w-2 rounded-full bg-[#34D399] animate-pulse" />
+                  <span>Radar Siaga Aktif</span>
+                </div>
+
+                {projectedPoints.length === 0 ? (
+                  <div className="relative z-10 h-full flex flex-col items-center justify-center p-6 text-center">
+                    <ShieldCheck className="w-8 h-8 text-[#6EE7B7]" />
+                    <p className="mt-2 text-sm font-bold text-white">Memindai Area Lingkungan</p>
+                    <p className="mt-1 text-xs text-[#A7F3D0]/85 max-w-xs">
+                      Belum ada titik lokasi aktif. Nyalakan berbagi lokasi atau kirim SOS agar posisi muncul di radar ini.
+                    </p>
+                  </div>
+                ) : (
+                  projectedPoints.map((pt) => {
+                    const isSelected = selectedPoint?.key === pt.key;
+                    const isSos = pt.kind === 'sos';
+                    return (
+                      <button
+                        key={pt.key}
+                        type="button"
+                        onClick={() => setSelectedPinKey(pt.key)}
+                        style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group focus:outline-none ${
+                          isSelected ? 'z-30' : 'z-20'
+                        }`}
                       >
-                        {isSos ? <Siren className="w-4 h-4" /> : <MapPin className="w-4 h-4" />}
-                      </span>
-                      <span className="mt-1 px-2 py-0.5 rounded bg-white/95 border border-[#E2E8F0] text-[10px] font-semibold text-[#173C35] whitespace-nowrap shadow-xs max-w-[130px] truncate">
-                        {pt.label}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
+                        <span className="relative flex items-center justify-center">
+                          <span
+                            className={`absolute inset-0 rounded-full animate-ping opacity-45 ${
+                              isSos ? 'bg-[#EF4444]' : 'bg-[#34D399]'
+                            }`}
+                          />
+                          <span
+                            className={`relative w-9 h-9 rounded-full flex items-center justify-center shadow-lg border-2 border-white transition-transform ${
+                              isSos
+                                ? 'bg-[#DC2626] text-white'
+                                : pt.isMe
+                                  ? 'bg-[#10B981] text-white'
+                                  : 'bg-[#059669] text-white'
+                            } ${isSelected ? 'scale-115 ring-4 ring-[#6EE7B7]/45' : 'group-hover:scale-105'}`}
+                          >
+                            {isSos ? <Siren className="w-4 h-4" /> : <MapPin className="w-4 h-4" />}
+                          </span>
+                        </span>
+                        <span className="mt-1 px-2 py-0.5 rounded-md bg-[#081A15]/92 border border-[#34D399]/40 text-[10px] font-bold text-white whitespace-nowrap shadow-md max-w-[135px] truncate">
+                          {pt.label}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#52605A]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]" /> Blip Hijau: Posisi Warga / Ronda
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626]" /> Blip Merah: SOS Darurat
+                </span>
+              </div>
             </div>
           )}
 
@@ -625,7 +695,7 @@ export const LocationMapPanel: React.FC<LocationMapPanelProps> = ({
         </div>
 
         {/* Location Directory List */}
-        <div className="lg:col-span-5 rounded-2xl border border-[#E2E8F0] bg-white p-5 flex flex-col">
+        <div className="lg:col-span-5 rukunin-card-info rounded-2xl border bg-white p-5 flex flex-col">
           <div className="flex items-center justify-between pb-3 border-b border-[#F1F5F9]">
             <h3 className="text-sm font-semibold text-[#173C35]">Daftar Lokasi Aktif</h3>
             <button
@@ -652,7 +722,12 @@ export const LocationMapPanel: React.FC<LocationMapPanelProps> = ({
                 return (
                   <div
                     key={pt.key}
-                    onClick={() => setSelectedPinKey(pt.key)}
+                    onClick={() => {
+                      setSelectedPinKey(pt.key);
+                      if (mapViewMode === 'osm' && leafletMapRef.current) {
+                        leafletMapRef.current.setView([pt.lat, pt.lng], Math.max(leafletMapRef.current.getZoom(), 17), { animate: false });
+                      }
+                    }}
                     className={`py-3 px-2 rounded-lg cursor-pointer transition-colors ${
                       selectedPoint?.key === pt.key ? 'bg-[#F5F7F4]' : 'hover:bg-[#F8FAFC]'
                     }`}

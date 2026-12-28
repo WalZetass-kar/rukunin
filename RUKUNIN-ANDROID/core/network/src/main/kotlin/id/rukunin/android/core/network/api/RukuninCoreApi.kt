@@ -1,18 +1,23 @@
 package id.rukunin.android.core.network.api
 
 import id.rukunin.android.core.network.dto.AnnouncementsResponseDto
+import id.rukunin.android.core.network.dto.ApproveJoinRequestBodyDto
 import id.rukunin.android.core.network.dto.CashAccountsResponseDto
 import id.rukunin.android.core.network.dto.CreateAnnouncementRequestDto
 import id.rukunin.android.core.network.dto.CreateCashAccountRequestDto
 import id.rukunin.android.core.network.dto.CreateExpenseRequestDto
+import id.rukunin.android.core.network.dto.CreateFeeTypeRequestDto
 import id.rukunin.android.core.network.dto.CreateHouseholdRequestDto
+import id.rukunin.android.core.network.dto.CreateInvitationRequestDto
 import id.rukunin.android.core.network.dto.CreateResidentRequestDto
 import id.rukunin.android.core.network.dto.ExpensesResponseDto
 import id.rukunin.android.core.network.dto.FeeTypesResponseDto
 import id.rukunin.android.core.network.dto.GenerateInvoicesRequestDto
 import id.rukunin.android.core.network.dto.GenerateInvoicesResponseDto
 import id.rukunin.android.core.network.dto.HouseholdsResponseDto
+import id.rukunin.android.core.network.dto.InvitationsResponseDto
 import id.rukunin.android.core.network.dto.InvoicesResponseDto
+import id.rukunin.android.core.network.dto.JoinRequestsResponseDto
 import id.rukunin.android.core.network.dto.LedgerEntriesResponseDto
 import id.rukunin.android.core.network.dto.ManualIncomeRequestDto
 import id.rukunin.android.core.network.dto.NewsListResponseDto
@@ -28,6 +33,8 @@ import id.rukunin.android.core.network.dto.SubmitResidentPaymentRequestDto
 import id.rukunin.android.core.network.dto.UpdateAnnouncementRequestDto
 import id.rukunin.android.core.network.dto.UpdateCashAccountRequestDto
 import id.rukunin.android.core.network.dto.UpdateExpenseRequestDto
+import id.rukunin.android.core.network.dto.UpdateFeeTypeActiveRequestDto
+import id.rukunin.android.core.network.dto.UpdateHouseLocationRequestDto
 import id.rukunin.android.core.network.dto.UpdateHouseholdRequestDto
 import id.rukunin.android.core.network.dto.UpdateInvoiceRequestDto
 import id.rukunin.android.core.network.dto.UpdateResidentProfileRequestDto
@@ -52,6 +59,9 @@ interface RukuninCoreApi {
     @PATCH("resident/profile")
     suspend fun updateResidentProfile(@Body body: UpdateResidentProfileRequestDto): Response<JsonObject>
 
+    @PATCH("resident/house-location")
+    suspend fun updateResidentHouseLocation(@Body body: UpdateHouseLocationRequestDto): Response<JsonObject>
+
     @POST("resident/payments")
     suspend fun submitResidentPayment(
         @Header("Idempotency-Key") idempotencyKey: String,
@@ -69,6 +79,12 @@ interface RukuninCoreApi {
     suspend fun updateHousehold(
         @Path("id") householdId: String,
         @Body body: UpdateHouseholdRequestDto,
+    ): Response<JsonObject>
+
+    @PATCH("households/{id}")
+    suspend fun updateHouseholdLocation(
+        @Path("id") householdId: String,
+        @Body body: UpdateHouseLocationRequestDto,
     ): Response<JsonObject>
 
     @DELETE("households/{id}")
@@ -230,4 +246,38 @@ interface RukuninCoreApi {
 
     @DELETE("news/{id}")
     suspend fun deleteNews(@Path("id") newsId: String): Response<JsonObject>
+
+    // Invitations, Join Requests & Fee Types Management
+    @GET("invitations")
+    suspend fun getInvitations(): Response<InvitationsResponseDto>
+
+    @POST("invitations")
+    suspend fun createInvitation(@Body body: CreateInvitationRequestDto): Response<JsonObject>
+
+    @POST("invitations/{id}/revoke")
+    suspend fun revokeInvitation(@Path("id") invitationId: String): Response<JsonObject>
+
+    @GET("join-requests")
+    suspend fun getJoinRequests(): Response<JoinRequestsResponseDto>
+
+    @POST("join-requests/{id}/approve")
+    suspend fun approveJoinRequest(
+        @Path("id") joinRequestId: String,
+        @Body body: ApproveJoinRequestBodyDto,
+    ): Response<JsonObject>
+
+    @POST("join-requests/{id}/reject")
+    suspend fun rejectJoinRequest(
+        @Path("id") joinRequestId: String,
+        @Body body: ReasonRequestDto,
+    ): Response<JsonObject>
+
+    @POST("fee-types")
+    suspend fun createFeeType(@Body body: CreateFeeTypeRequestDto): Response<JsonObject>
+
+    @PATCH("fee-types/{id}")
+    suspend fun updateFeeTypeActive(
+        @Path("id") feeTypeId: String,
+        @Body body: UpdateFeeTypeActiveRequestDto,
+    ): Response<JsonObject>
 }

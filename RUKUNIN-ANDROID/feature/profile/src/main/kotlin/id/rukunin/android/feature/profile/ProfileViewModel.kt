@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import id.rukunin.android.core.common.AppResult
+import id.rukunin.android.core.location.LocationTracker
 import id.rukunin.android.domain.model.PaymentSettings
 import id.rukunin.android.domain.model.UserRole
 import id.rukunin.android.domain.repository.PaymentRepository
@@ -21,6 +22,9 @@ data class ProfileUiState(
     val qrisImageUrl: String? = null,
     val qrisLabel: String = "",
     val bankAccountInfo: String = "",
+    val houseLatitude: Double? = null,
+    val houseLongitude: Double? = null,
+    val isLocatingHouse: Boolean = false,
     val isSaving: Boolean = false,
     val message: String? = null,
     val errorMessage: String? = null,
@@ -30,16 +34,25 @@ data class ProfileUiState(
 class ProfileViewModel @Inject constructor(
     private val residentRepository: ResidentRepository,
     private val paymentRepository: PaymentRepository,
+    private val locationTracker: LocationTracker,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState())
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
-    fun init(fullName: String, phone: String?, role: UserRole) {
+    fun init(
+        fullName: String,
+        phone: String?,
+        role: UserRole,
+        houseLatitude: Double? = null,
+        houseLongitude: Double? = null,
+    ) {
         _uiState.update {
             it.copy(
                 fullName = fullName,
                 phone = phone.orEmpty(),
+                houseLatitude = houseLatitude,
+                houseLongitude = houseLongitude,
                 message = null,
                 errorMessage = null,
             )
@@ -102,6 +115,53 @@ class ProfileViewModel @Inject constructor(
                 is AppResult.Success -> {
                     applySettings(res.data)
                     _uiState.update { it.copy(isSaving = false, message = "Pengaturan QRIS & rekening RT disimpan.") }
+                }
+                is AppResult.Failure -> _uiState.update { it.copy(isSaving = false, errorMessage = res.error.message) }
+            }
+        }
+    }
+
+    fun captureCurrentHouseLocation() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLocatingHouse = true, errorMessage = null, message = null) }
+            val snap = locationTracker.captureOneShot(timeoutMs = 8_000L)
+            if (snap.latitude != null && snap.longitude != null) {
+                _uiState.update {
+                    it.copy(
+                        isLocatingHouse = false,
+                        houseLatitude = snap.latitude,
+                        houseLongitude = snap.longitude,
+                        message = "Koordinat GPS terambil. Tekan Simpan Lokasi Rumah untuk menyimpan.",
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isLocatingHouse = false,
+                        errorMessage = "Gagal mengambil koordinat GPS. Pastikan GPS & izin lokasi aktif.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearHouseLocationDraft() {
+        _uiState.update { it.copy(houseLatitude = null, houseLongitude = null, errorMessage = null, message = null) }
+    }
+
+    fun saveHouseLocation(onDone: () -> Unit) {
+        val s = _uiState.value
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true, errorMessage = null, message = null) }
+            when (val res = residentRepository.updateOwnHouseLocation(s.houseLatitude, s.houseLongitude)) {
+                is AppResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            message = if (s.houseLatitude != null) "Titik lokasi rumah berhasil disimpan." else "Pin lokasi rumah dihapus.",
+                        )
+                    }
+                    onDone()
                 }
                 is AppResult.Failure -> _uiState.update { it.copy(isSaving = false, errorMessage = res.error.message) }
             }

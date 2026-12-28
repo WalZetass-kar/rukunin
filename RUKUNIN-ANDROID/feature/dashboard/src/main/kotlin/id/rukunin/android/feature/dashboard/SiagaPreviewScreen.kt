@@ -89,7 +89,7 @@ fun SiagaPreviewScreen(
                 Spacer(Modifier.width(4.dp))
                 Column {
                     Text(
-                        text = "Rukunin Siaga",
+                        text = "RuangRT Siaga",
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Text(

@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import express from 'express';
 import { and, desc, eq, gte, inArray } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { db, pool } from '../db/index.ts';
 import {
   memberships,
   siagaAuditLogs,
@@ -22,6 +22,8 @@ import {
   users,
 } from '../db/schema.ts';
 import { requireAuth, requireTenantRole, type AuthRequest } from '../middleware/auth.ts';
+import { checkRateLimit } from './security.ts';
+import { getSosWindowStatus, isSiagaBroadcastSpeakerRole } from './siagaPolicy.ts';
 import {
   broadcastToSiagaGroup,
   broadcastToSiagaTenant,
@@ -33,23 +35,6 @@ import {
 } from './siagaWs.ts';
 
 export const siagaRouter = express.Router();
-
-// Simple in-memory rate limit buckets per (tenantId:userId:scope)
-const rateBuckets = new Map<string, { count: number; resetAt: number }>();
-
-function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
-  const now = Date.now();
-  const existing = rateBuckets.get(key);
-  if (!existing || now > existing.resetAt) {
-    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (existing.count >= maxRequests) {
-    return false;
-  }
-  existing.count += 1;
-  return true;
-}
 
 const VALID_EMERGENCY_TYPES = new Set([
   'fire',
@@ -117,7 +102,19 @@ function computeFreshnessState(recordedAt: Date): 'realtime' | 'last_known' | 'e
  * Ensures a tenant always has a default Siaga group ("Siaga Lingkungan Utama")
  * with default channels and enrolls active tenant members into it.
  */
+let ensuredChannelPolicyColumn = false;
+
 export async function ensureDefaultSiagaSetup(tenantId: string, actorUserId: string, tenantName: string) {
+  if (!ensuredChannelPolicyColumn) {
+    try {
+      await pool.query(
+        'ALTER TABLE siaga_channels ADD COLUMN IF NOT EXISTS ptt_admin_only BOOLEAN NOT NULL DEFAULT TRUE',
+      );
+      ensuredChannelPolicyColumn = true;
+    } catch (err) {
+      console.error('Ensure siaga_channels.ptt_admin_only error:', err);
+    }
+  }
   const existingGroups = await db
     .select()
     .from(siagaGroups)
@@ -152,6 +149,7 @@ export async function ensureDefaultSiagaSetup(tenantId: string, actorUserId: str
         name: 'Kanal Ronda Utama',
         channelCode: 'CH-01',
         channelType: 'ptt_voice',
+        pttAdminOnly: true,
         priorityLevel: 1,
       },
       {
@@ -160,6 +158,7 @@ export async function ensureDefaultSiagaSetup(tenantId: string, actorUserId: str
         name: 'Kanal Darurat Prioritas',
         channelCode: 'CH-SOS',
         channelType: 'emergency_override',
+        pttAdminOnly: true,
         priorityLevel: 3,
       },
     ]);
@@ -403,10 +402,11 @@ siagaRouter.get('/bootstrap', requireAuth, requireTenantRole(), async (req: Auth
       activeBridgeCount: bridgeNodes.length,
       onlineUsers: getOnlineUsersForTenant(ctx.tenantId),
       activeFloors: getActiveFloorSnapshot(ctx.tenantId),
+      sosWindow: getSosWindowStatus(),
     });
   } catch (error) {
     console.error('Siaga bootstrap error:', error);
-    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Gagal memuat modul Rukunin Siaga.' } });
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Gagal memuat modul RuangRT Siaga.' } });
   }
 });
 
@@ -637,6 +637,7 @@ siagaRouter.post(
           name: 'Kanal Utama',
           channelCode: 'CH-01',
           channelType: 'ptt_voice',
+          pttAdminOnly: true,
           priorityLevel: 1,
         })
         .returning();
@@ -884,6 +885,78 @@ siagaRouter.patch(
   },
 );
 
+siagaRouter.patch(
+  '/channels/:id',
+  requireAuth,
+  requireTenantRole(),
+  async (req: AuthRequest, res) => {
+    try {
+      const ctx = req.tenantContext!;
+      const user = req.dbUser!;
+      const channelId = req.params.id;
+
+      const [existing] = await db
+        .select()
+        .from(siagaChannels)
+        .where(and(eq(siagaChannels.id, channelId), eq(siagaChannels.tenantId, ctx.tenantId)))
+        .limit(1);
+
+      if (!existing) {
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Kanal Walkie-Talkie tidak ditemukan.' } });
+        return;
+      }
+
+      const access = await assertGroupAccess(ctx.tenantId, existing.groupId, user.id, ctx.role);
+      const canEdit = isSiagaBroadcastSpeakerRole(ctx.role, access?.member ?? null);
+      if (!canEdit) {
+        res.status(403).json({
+          error: { code: 'FORBIDDEN', message: 'Hanya Pengurus RT yang dapat mengubah pengaturan kanal.' },
+        });
+        return;
+      }
+
+      const body = req.body ?? {};
+      const nextPttAdminOnly =
+        typeof body.pttAdminOnly === 'boolean' ? body.pttAdminOnly : existing.pttAdminOnly;
+      const nextName =
+        typeof body.name === 'string' && body.name.trim().length >= 2
+          ? body.name.trim().slice(0, 100)
+          : existing.name;
+
+      const [updated] = await db
+        .update(siagaChannels)
+        .set({
+          pttAdminOnly: nextPttAdminOnly,
+          name: nextName,
+        })
+        .where(and(eq(siagaChannels.id, existing.id), eq(siagaChannels.tenantId, ctx.tenantId)))
+        .returning();
+
+      await writeSiagaAudit({
+        tenantId: ctx.tenantId,
+        actorUserId: user.id,
+        action: 'channel.updated',
+        entityType: 'siaga_channel',
+        entityId: updated.id,
+        metadata: {
+          groupId: updated.groupId,
+          channelCode: updated.channelCode,
+          pttAdminOnly: updated.pttAdminOnly,
+        },
+      });
+
+      broadcastToSiagaGroup(ctx.tenantId, updated.groupId, 'channel.updated', {
+        channel: updated,
+      });
+
+      res.json({ channel: updated });
+    } catch (error) {
+      console.error('Update siaga channel error:', error);
+      res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Gagal memperbarui pengaturan kanal.' } });
+    }
+  },
+);
+
 // ============================================================================
 // 4. PTT FLOOR CONTROL FALLBACK & SESSION HISTORY
 // ============================================================================
@@ -946,13 +1019,16 @@ siagaRouter.post('/ptt/floor/request', requireAuth, requireTenantRole(), async (
     });
 
     if (!result.granted) {
-      res.status(409).json({
+      const status = result.reason === 'PTT_ADMIN_ONLY_CHANNEL' || result.reason === 'PTT_MUTED_OR_FORBIDDEN' ? 403 : 409;
+      res.status(status).json({
         error: {
           code: result.reason,
           message:
             result.reason === 'CHANNEL_BUSY'
               ? `Saluran sedang dipakai oleh ${result.currentSpeakerName ?? 'anggota lain'}.`
-              : 'Hak bicara PTT tidak tersedia saat ini.',
+              : result.reason === 'PTT_ADMIN_ONLY_CHANNEL'
+                ? 'Kanal ini mode Siaran Pengurus RT. Hanya admin/pengurus yang dapat berbicara di Walkie-Talkie.'
+                : 'Hak bicara PTT tidak tersedia saat ini.',
         },
       });
       return;
@@ -1325,6 +1401,16 @@ async function createSosAlertForUser(params: {
 
   if (access.member && !access.member.canSendSos) {
     return { ok: false, status: 403, code: 'SOS_FORBIDDEN', message: 'Izin pengiriman SOS dinonaktifkan pada akun Anda.' };
+  }
+
+  const sosWindow = getSosWindowStatus();
+  if (!sosWindow.isOpen) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'SOS_OUTSIDE_HOURS',
+      message: `Pengiriman SOS hanya aktif pukul ${sosWindow.startTime} – ${sosWindow.endTime} WIB (saat ini ${sosWindow.currentTimeWib} WIB). Di luar jam tersebut, silakan gunakan fitur Chat atau Status Keselamatan.`,
+    };
   }
 
   const cid =

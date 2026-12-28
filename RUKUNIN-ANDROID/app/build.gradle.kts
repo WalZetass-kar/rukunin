@@ -26,8 +26,8 @@ android {
             dimension = "environment"
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            buildConfigField("String", "API_BASE_URL", "\"https://rukunin.walworks.my.id/api/v1/\"")
-            buildConfigField("String", "WS_BASE_URL", "\"wss://rukunin.walworks.my.id/api/v1/siaga/ws\"")
+            buildConfigField("String", "API_BASE_URL", "\"https://ruangrt.walworks.my.id/api/v1/\"")
+            buildConfigField("String", "WS_BASE_URL", "\"wss://ruangrt.walworks.my.id/api/v1/siaga/ws\"")
             buildConfigField("Boolean", "ALLOW_DEMO_LOGIN", "true")
         }
         create("staging") {

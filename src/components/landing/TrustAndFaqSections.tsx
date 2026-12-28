@@ -112,7 +112,7 @@ export const TrustAndFaqSections: React.FC<FooterActionsProps> = ({
 
   return (
     <>
-      {/* 7. Rukunin Siaga: Marked clearly as In Development / Coming Soon */}
+      {/* 7. RuangRT Siaga: Marked clearly as In Development / Coming Soon */}
       <section
         id="siaga"
         aria-labelledby="siaga-heading"
@@ -123,12 +123,12 @@ export const TrustAndFaqSections: React.FC<FooterActionsProps> = ({
             <WordRevealTitle
               as="h2"
               id="siaga-heading"
-              text="Rukunin Siaga dalam pengembangan."
+              text="RuangRT Siaga dalam pengembangan."
               className="text-[clamp(1.65rem,3.2vw,2.6rem)] font-bold text-[#173C35] tracking-[-0.02em] leading-[1.12]"
             />
             <p className="text-base sm:text-lg text-[#202925] max-w-[54ch] leading-relaxed">
-              Selain tata kelola iuran dan kas, Rukunin sedang menyiapkan modul koordinasi keamanan
-              lingkungan. Seluruh fitur Rukunin Siaga berikut masih dikembangkan dan belum diklaim siap
+              Selain tata kelola iuran dan kas, RuangRT sedang menyiapkan modul koordinasi keamanan
+              lingkungan. Seluruh fitur RuangRT Siaga berikut masih dikembangkan dan belum diklaim siap
               sebagai sistem darurat penuh.
             </p>
             <p className="inline-block rounded-md bg-[#FEF2F2] px-3 py-1.5 text-sm font-semibold text-[#991B1B]">
@@ -136,22 +136,26 @@ export const TrustAndFaqSections: React.FC<FooterActionsProps> = ({
             </p>
           </div>
 
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-8">
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
             {SIAGA_MODULES.map((mod, idx) => (
               <MotionCard
                 key={mod.name}
                 delay={idx * 0.04}
                 hoverLift={false}
-                className={mod.emergency ? 'rounded-xl bg-[#FEF2F2] p-5' : 'py-1'}
+                className={
+                  mod.emergency
+                    ? 'rukunin-card-emergency rukunin-motif-alert rounded-2xl border p-5'
+                    : 'rukunin-card-interactive rukunin-card-feature rukunin-motif-siaga rounded-2xl border bg-white p-5'
+                }
               >
                 <h3
-                  className={`text-lg font-bold ${
+                  className={`text-base font-bold tracking-tight ${
                     mod.emergency ? 'text-[#991B1B]' : 'text-[#173C35]'
                   }`}
                 >
                   {mod.name}
                 </h3>
-                <p className="mt-2 text-base text-[#202925] max-w-[44ch] leading-relaxed">
+                <p className="mt-2 text-sm text-[#475569] leading-relaxed">
                   {mod.desc}
                 </p>
               </MotionCard>
@@ -344,7 +348,7 @@ export const TrustAndFaqSections: React.FC<FooterActionsProps> = ({
                 Cara Kerja
               </a>
               <a href="#siaga" className="hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
-                Rukunin Siaga
+                RuangRT Siaga
               </a>
               <a href="#transparansi" className="hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
                 Transparansi
@@ -356,7 +360,20 @@ export const TrustAndFaqSections: React.FC<FooterActionsProps> = ({
                 FAQ
               </a>
             </nav>
-            <p className="text-white/85">Rukunin · Zona Waktu Asia/Jakarta · Mata Uang IDR</p>
+            <div className="flex flex-col sm:items-end gap-1 text-white/85">
+              <p>RuangRT · Zona Waktu Asia/Jakarta · Mata Uang IDR</p>
+              <p className="text-xs text-white/80">
+                Developer By{' '}
+                <a
+                  href="https://www.mihwalmaulana.my.id/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#A7F3D0] hover:text-white underline underline-offset-4 transition-colors"
+                >
+                  WalZetass-Kar
+                </a>
+              </p>
+            </div>
           </div>
         </div>
       </footer>

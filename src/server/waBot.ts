@@ -252,7 +252,7 @@ export async function connectWaBot(
     version,
     logger,
     auth: authState,
-    browser: Browsers.ubuntu('Rukunin Bot'),
+    browser: Browsers.ubuntu('RuangRT Bot'),
     printQRInTerminal: false,
   });
 

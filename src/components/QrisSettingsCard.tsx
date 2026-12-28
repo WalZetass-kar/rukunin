@@ -3,6 +3,7 @@ import { Building2, ImagePlus, QrCode, Save, Trash2 } from 'lucide-react';
 import { apiJson } from '../lib/firebase.ts';
 import { uploadImageAndGetUrl } from '../lib/image.ts';
 import { ListRowsSkeleton } from './Skeletons.tsx';
+import { FloatingToast } from './UIPrimitives.tsx';
 
 export interface TenantPaymentSettings {
   qrisImageUrl: string | null;
@@ -46,6 +47,7 @@ export const QrisSettingsCard: React.FC<{
 
   const handleUploadQris = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setError('Gambar QRIS harus berformat PNG, JPG, atau WebP.');
@@ -102,7 +104,7 @@ export const QrisSettingsCard: React.FC<{
 
   const wrapperClass = embedded
     ? 'space-y-4'
-    : 'w-full rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-5';
+    : 'w-full rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-6 space-y-5';
 
   if (loading) {
     return <ListRowsSkeleton rows={3} label="Memuat pengaturan QRIS..." />;
@@ -124,18 +126,14 @@ export const QrisSettingsCard: React.FC<{
         </div>
       )}
 
-      {notice && (
-        <div className="rounded-lg border border-[#2E765D]/30 bg-[#ECFDF5] px-3.5 py-2.5 text-xs text-[#173C35]">
-          {notice}
-        </div>
-      )}
+      <FloatingToast message={notice} tone="success" onClose={() => setNotice(null)} />
       {error && (
         <div className="rounded-lg border border-[#DC2626]/30 bg-red-50 px-3.5 py-2.5 text-xs text-[#DC2626]">
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* Left: Form Inputs & Dropzone */}
         <div className="lg:col-span-7 space-y-4">
           <div>
@@ -242,11 +240,11 @@ export const QrisSettingsCard: React.FC<{
       </div>
 
       {canEdit && (
-        <div className="pt-3 border-t border-[#F1F5F9] flex justify-end">
+        <div className="pt-3 border-t border-[#E6EEEA] flex justify-end">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#173C35] hover:bg-[#1f4f46] disabled:opacity-50 text-white text-sm font-medium transition-colors"
+            className="rukunin-btn-primary w-full sm:w-auto min-h-[44px] px-5 py-2.5 disabled:opacity-50 text-sm"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? 'Menyimpan...' : 'Simpan Pengaturan QRIS'}</span>

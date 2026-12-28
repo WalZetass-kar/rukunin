@@ -51,10 +51,10 @@ class SiagaForegroundService : Service() {
         }
 
         val title = when {
-            pttActive && locationActive -> "Rukunin Siaga: PTT & Lokasi Aktif"
-            pttActive -> "Rukunin Siaga: Saluran Suara Aktif"
-            locationActive -> "Rukunin Siaga: Berbagi Lokasi Aktif"
-            else -> "Rukunin Siaga Standby"
+            pttActive && locationActive -> "RuangRT Siaga: PTT & Lokasi Aktif"
+            pttActive -> "RuangRT Siaga: Saluran Suara Aktif"
+            locationActive -> "RuangRT Siaga: Berbagi Lokasi Aktif"
+            else -> "RuangRT Siaga Standby"
         }
         val body = if (pttActive || locationActive) {
             "Ketuk Matikan pada notifikasi atau buka aplikasi untuk menghentikan."

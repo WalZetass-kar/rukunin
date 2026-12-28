@@ -7,8 +7,12 @@ coverage/
 *.log
 .env*
 !.env.example
+!deploy/vps/.env.vps.example
 data/
 .cloudflared/
 .gradle/
 *.apk
 *.aab
+*.zip
+graphify-out/
+.impeccable/

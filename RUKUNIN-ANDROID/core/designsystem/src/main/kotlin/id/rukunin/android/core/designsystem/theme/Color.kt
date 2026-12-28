@@ -26,14 +26,14 @@ data class RukuninPalette(
 )
 
 val RukuninLightPalette = RukuninPalette(
-    forestGreen = Color(0xFF173C35),
-    secondaryGreen = Color(0xFF2E765D),
-    offWhiteBg = Color(0xFFF5F7F4),
+    forestGreen = Color(0xFF0E3B2E),
+    secondaryGreen = Color(0xFF2E7D5B),
+    offWhiteBg = Color(0xFFF2FAF6),
     pureWhite = Color(0xFFFFFFFF),
-    charcoalText = Color(0xFF202925),
-    mutedSlate = Color(0xFF52605A),
-    hairlineBorder = Color(0xFFE2E8F0),
-    primaryTint = Color(0xFFE8F1EE),
+    charcoalText = Color(0xFF071D16),
+    mutedSlate = Color(0xFF3E5E52),
+    hairlineBorder = Color(0xFFCFEBD9),
+    primaryTint = Color(0xFFD6F7E8),
     emergencyRed = Color(0xFFDC2626),
     emergencyRedDark = Color(0xFF991B1B),
     emergencyTint = Color(0xFFFEF2F2),
@@ -44,14 +44,14 @@ val RukuninLightPalette = RukuninPalette(
 )
 
 val RukuninDarkPalette = RukuninPalette(
-    forestGreen = Color(0xFF6EE7B7),
-    secondaryGreen = Color(0xFF86EFAC),
-    offWhiteBg = Color(0xFF0E1614),
-    pureWhite = Color(0xFF17221F),
-    charcoalText = Color(0xFFE8EFEA),
-    mutedSlate = Color(0xFFA3B3AC),
-    hairlineBorder = Color(0xFF273732),
-    primaryTint = Color(0xFF1D352E),
+    forestGreen = Color(0xFF5EBE97),
+    secondaryGreen = Color(0xFFD6F7E8),
+    offWhiteBg = Color(0xFF071D16),
+    pureWhite = Color(0xFF0C2920),
+    charcoalText = Color(0xFFEAFBF3),
+    mutedSlate = Color(0xFF9BCAB6),
+    hairlineBorder = Color(0xFF174D38),
+    primaryTint = Color(0xFF0E3B2E),
     emergencyRed = Color(0xFFF87171),
     emergencyRedDark = Color(0xFFFCA5A5),
     emergencyTint = Color(0xFF3B1515),
@@ -64,9 +64,9 @@ val RukuninDarkPalette = RukuninPalette(
 val LocalRukuninPalette = staticCompositionLocalOf { RukuninLightPalette }
 
 object RukuninColors {
-    // Fixed brand surfaces (always pair with BrandWhite text/icons)
-    val BrandForestGreen = Color(0xFF173C35)
-    val BrandSecondaryGreen = Color(0xFF2E765D)
+    // Fixed brand surfaces (01. Midnight Emerald — always pair with BrandWhite text/icons)
+    val BrandForestGreen = Color(0xFF0E3B2E)
+    val BrandSecondaryGreen = Color(0xFF2E7D5B)
     val BrandWhite = Color(0xFFFFFFFF)
     val BrandEmergencyRed = Color(0xFFDC2626)
 

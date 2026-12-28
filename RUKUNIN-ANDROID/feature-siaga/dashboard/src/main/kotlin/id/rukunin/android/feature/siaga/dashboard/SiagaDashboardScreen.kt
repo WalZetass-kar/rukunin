@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,10 +36,16 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,10 +53,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +68,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.rukunin.android.core.designsystem.components.BotanicalForestBackdrop
 import id.rukunin.android.core.designsystem.components.RukuninCard
+import id.rukunin.android.domain.model.SiagaChannel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.Locale
 import id.rukunin.android.core.designsystem.components.RukuninCompactQuickTile
 import id.rukunin.android.core.designsystem.components.RukuninListSkeleton
 import id.rukunin.android.core.designsystem.theme.RukuninColors
@@ -93,6 +112,16 @@ fun SiagaDashboardRoute(
         contract = ActivityResultContracts.RequestPermission(),
     ) { _ -> viewModel.refreshPermissions() }
 
+    var wibTimeTick by remember { mutableStateOf(ZonedDateTime.now(ZoneId.of("Asia/Jakarta"))) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            wibTimeTick = ZonedDateTime.now(ZoneId.of("Asia/Jakarta"))
+            delay(30_000L)
+        }
+    }
+    val isSosWindowOpen = (wibTimeTick.hour * 60 + wibTimeTick.minute) in (8 * 60) until (17 * 60)
+    val currentTimeWib = String.format(Locale.US, "%02d:%02d", wibTimeTick.hour, wibTimeTick.minute)
+
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -107,6 +136,24 @@ fun SiagaDashboardRoute(
 
     LaunchedEffect(state.subRoute) {
         onFullScreenSubRouteChange(state.subRoute != SiagaSubRoute.MAIN)
+        if (state.subRoute != SiagaSubRoute.MAIN) {
+            viewModel.stopPtt()
+        }
+    }
+
+    // Stop PTT immediately on screen leave, app backgrounding, lock screen, or focus loss
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                viewModel.stopPtt()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.stopPtt()
+        }
     }
 
     if (state.subRoute != SiagaSubRoute.MAIN) {
@@ -118,8 +165,12 @@ fun SiagaDashboardRoute(
     when (state.subRoute) {
         SiagaSubRoute.MAIN -> SiagaMainDashboardContent(
             state = state,
+            isSosWindowOpen = isSosWindowOpen,
+            currentTimeWib = currentTimeWib,
             onBackClick = onBackClick,
             onSelectGroup = viewModel::selectGroup,
+            onSelectChannel = viewModel::selectChannel,
+            onToggleChannelAdminOnly = viewModel::toggleChannelAdminOnly,
             onRefresh = { viewModel.loadBootstrap(showSpinner = true) },
             onRequestMicPermission = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
             onRequestNearbyPermission = {
@@ -156,6 +207,8 @@ fun SiagaDashboardRoute(
             groupName = state.selectedGroup?.name ?: "Grup Siaga",
             alerts = state.sosAlerts,
             hasLocationPermission = state.hasLocationPermission,
+            isSosWindowOpen = isSosWindowOpen,
+            currentTimeWib = currentTimeWib,
             isSubmitting = state.isSubmitting,
             error = state.error,
             feedback = state.feedbackMessage,
@@ -170,6 +223,7 @@ fun SiagaDashboardRoute(
             onTriggerSos = viewModel::triggerSos,
             onRespondSos = { id, resp -> viewModel.respondToSos(id, resp) },
             onResolveSos = viewModel::resolveSos,
+            onOpenChat = { viewModel.navigateTo(SiagaSubRoute.CHAT) },
             onBackClick = { viewModel.navigateTo(SiagaSubRoute.MAIN) },
         )
 
@@ -209,14 +263,31 @@ fun SiagaDashboardRoute(
             members = state.members,
             onBackClick = { viewModel.navigateTo(SiagaSubRoute.MAIN) },
         )
+
+        SiagaSubRoute.RONDA -> SiagaRondaView(
+            rondaSchedule = state.rondaSchedule,
+            isMutating = state.isRondaMutating,
+            feedback = state.feedbackMessage,
+            error = state.error,
+            onRefresh = viewModel::reloadRonda,
+            onAssignResident = viewModel::assignRonda,
+            onRemoveAssignment = viewModel::removeRondaAssignment,
+            onAutoGenerate = viewModel::autoGenerateRonda,
+            onRemind = viewModel::remindRonda,
+            onBackClick = { viewModel.navigateTo(SiagaSubRoute.MAIN) },
+        )
     }
 }
 
 @Composable
 private fun SiagaMainDashboardContent(
     state: SiagaUiState,
+    isSosWindowOpen: Boolean,
+    currentTimeWib: String,
     onBackClick: () -> Unit,
     onSelectGroup: (String) -> Unit,
+    onSelectChannel: (String) -> Unit,
+    onToggleChannelAdminOnly: (SiagaChannel) -> Unit,
     onRefresh: () -> Unit,
     onRequestMicPermission: () -> Unit,
     onRequestNearbyPermission: () -> Unit,
@@ -231,7 +302,7 @@ private fun SiagaMainDashboardContent(
 ) {
     var groupMenuExpanded by remember { mutableStateOf(false) }
     val selectedGroup = state.selectedGroup
-    val activeChannel = selectedGroup?.channels?.firstOrNull()
+    val activeChannel = state.selectedChannel
 
     Column(
         modifier = Modifier
@@ -260,7 +331,7 @@ private fun SiagaMainDashboardContent(
                 Spacer(Modifier.width(4.dp))
                 Column {
                     Text(
-                        text = "Rukunin Siaga",
+                        text = "RuangRT Siaga",
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Text(
@@ -462,27 +533,96 @@ private fun SiagaMainDashboardContent(
             shape = RoundedCornerShape(16.dp),
             color = RukuninColors.BrandForestGreen,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                BotanicalForestBackdrop(modifier = Modifier.matchParentSize())
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (activeChannel?.pttAdminOnly != false) {
+                            "CHANNEL SIARAN PENGURUS"
+                        } else {
+                            "CHANNEL WALKIE TERBUKA"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFF9AC6B7),
+                    )
+                    if (state.isBroadcastSpeaker && activeChannel != null) {
+                        Surface(
+                            onClick = { onToggleChannelAdminOnly(activeChannel) },
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.14f),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (activeChannel.pttAdminOnly) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                    contentDescription = null,
+                                    tint = RukuninColors.BrandWhite,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = if (activeChannel.pttAdminOnly) "Buka Warga" else "Kunci Pengurus",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = RukuninColors.BrandWhite,
+                                )
+                            }
+                        }
+                    }
+                }
+                val channels = selectedGroup?.channels.orEmpty()
+                if (channels.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        channels.forEach { ch ->
+                            val isSelectedCh = ch.id == activeChannel?.id
+                            FilterChip(
+                                selected = isSelectedCh,
+                                onClick = { onSelectChannel(ch.id) },
+                                label = {
+                                    Text(
+                                        text = "${ch.channelCode} · ${if (ch.pttAdminOnly) "Pengurus" else "Terbuka"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color.White.copy(alpha = 0.22f),
+                                    selectedLabelColor = RukuninColors.BrandWhite,
+                                    labelColor = Color(0xFFB7DDD0),
+                                ),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "PUSH-TO-TALK",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFF9AC6B7),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Bicara dengan warga",
+                    text = if (state.canTransmitPtt) "Siarkan suara ke warga" else "Dengarkan siaran Pengurus RT",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = RukuninColors.BrandWhite,
                 )
                 Spacer(Modifier.height(2.dp))
+                val isChannelRestricted = !state.canTransmitPtt
                 val pttInstruction = when {
-                    !state.hasMicPermission -> "Ketuk lingkaran untuk izinkan mikrofon"
-                    selectedGroup?.canPtt == false || selectedGroup?.isMutedByAdmin == true ->
+                    isChannelRestricted && (activeChannel?.pttAdminOnly != false) && !state.isBroadcastSpeaker ->
+                        "Mode Channel aktif — hanya Admin/Pengurus RT yang dapat berbicara di Walkie-Talkie"
+                    isChannelRestricted ->
                         "Hak suara PTT di grup ini sedang dibatasi pengurus"
+                    !state.hasMicPermission -> "Ketuk lingkaran untuk izinkan mikrofon"
                     floor is PttFloorUiState.Transmitting ->
                         "Sedang menyiarkan (${floor.remainingSec} detik tersisa) — lepas untuk berhenti"
                     floor is PttFloorUiState.Requesting -> "Meminta giliran bicara ke server..."
@@ -499,7 +639,13 @@ private fun SiagaMainDashboardContent(
 
                 Spacer(Modifier.height(20.dp))
 
-                // Concentric Hold-to-Talk Button
+                // Concentric Hold-to-Talk Button (strict try/finally so ACTION_CANCEL, scroll, or focus loss ALWAYS stops mic)
+                val latestCanTransmit by rememberUpdatedState(state.canTransmitPtt)
+                val latestHasMicPerm by rememberUpdatedState(state.hasMicPermission)
+                val latestOnStartPtt by rememberUpdatedState(onStartPtt)
+                val latestOnStopPtt by rememberUpdatedState(onStopPtt)
+                val latestOnRequestMic by rememberUpdatedState(onRequestMicPermission)
+
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center,
@@ -508,17 +654,23 @@ private fun SiagaMainDashboardContent(
                         modifier = Modifier
                             .size(152.dp)
                             .background(outerRingColor, CircleShape)
-                            .pointerInput(state.hasMicPermission, selectedGroup?.id, state.wsConnected) {
+                            .pointerInput(selectedGroup?.id, activeChannel?.id) {
                                 detectTapGestures(
                                     onPress = {
-                                        if (!state.hasMicPermission) {
-                                            onRequestMicPermission()
+                                        if (!latestCanTransmit) {
+                                            latestOnStartPtt()
                                             return@detectTapGestures
                                         }
-                                        if (selectedGroup?.canPtt != false && selectedGroup?.isMutedByAdmin != true) {
-                                            onStartPtt()
+                                        if (!latestHasMicPerm) {
+                                            latestOnRequestMic()
+                                            return@detectTapGestures
+                                        }
+                                        latestOnStartPtt()
+                                        try {
                                             tryAwaitRelease()
-                                            onStopPtt()
+                                        } finally {
+                                            // Always runs on finger lift, ACTION_CANCEL, scroll intercept, or cancellation
+                                            latestOnStopPtt()
                                         }
                                     },
                                 )
@@ -534,19 +686,27 @@ private fun SiagaMainDashboardContent(
                             Box(
                                 modifier = Modifier
                                     .size(94.dp)
-                                    .background(RukuninColors.BrandWhite, CircleShape),
+                                    .background(
+                                        if (state.canTransmitPtt) RukuninColors.BrandWhite else Color(0xFFE2E8F0),
+                                        CircleShape,
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Mic,
+                                        imageVector = if (state.canTransmitPtt) Icons.Rounded.Mic else Icons.Rounded.MicOff,
                                         contentDescription = "Tombol Push To Talk",
-                                        tint = if (isTransmitting) RukuninColors.BrandEmergencyRed else RukuninColors.BrandForestGreen,
+                                        tint = when {
+                                            !state.canTransmitPtt -> Color(0xFF475569)
+                                            isTransmitting -> RukuninColors.BrandEmergencyRed
+                                            else -> RukuninColors.BrandForestGreen
+                                        },
                                         modifier = Modifier.size(30.dp),
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = when {
+                                            !state.canTransmitPtt -> "DENGAR"
                                             !state.hasMicPermission -> "IZIN MIC"
                                             isTransmitting -> "${floor.remainingSec}s LIVE"
                                             floor is PttFloorUiState.Requesting -> "TUNGGU..."
@@ -554,7 +714,11 @@ private fun SiagaMainDashboardContent(
                                             else -> "TAHAN"
                                         },
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (isTransmitting) RukuninColors.BrandEmergencyRed else RukuninColors.BrandForestGreen,
+                                        color = when {
+                                            !state.canTransmitPtt -> Color(0xFF475569)
+                                            isTransmitting -> RukuninColors.BrandEmergencyRed
+                                            else -> RukuninColors.BrandForestGreen
+                                        },
                                     )
                                 }
                             }
@@ -576,6 +740,7 @@ private fun SiagaMainDashboardContent(
                     color = Color(0xFFB7DDD0),
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
+                }
             }
         }
 
@@ -621,8 +786,10 @@ private fun SiagaMainDashboardContent(
                         Text(
                             text = if (state.activeSosCount > 0) {
                                 "Ketuk untuk melihat & merespon kejadian"
+                            } else if (isSosWindowOpen) {
+                                "Aktif 08:00–17:00 WIB ($currentTimeWib WIB)"
                             } else {
-                                "Untuk keadaan darurat di lingkungan"
+                                "Tutup ($currentTimeWib WIB) • Aktif 08:00–17:00 WIB, gunakan Chat"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = RukuninColors.BrandWhite.copy(alpha = 0.9f),
@@ -671,6 +838,78 @@ private fun SiagaMainDashboardContent(
                 onClick = { onNavigateSub(SiagaSubRoute.MEMBERS) },
                 modifier = Modifier.weight(1f),
             )
+        }
+
+        // Jadwal Ronda shortcut & personal shift highlight
+        val myNextRonda = state.rondaSchedule?.mySchedules?.firstOrNull { it.isToday }
+            ?: state.rondaSchedule?.mySchedules?.firstOrNull()
+        Surface(
+            onClick = { onNavigateSub(SiagaSubRoute.RONDA) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                1.dp,
+                if (myNextRonda?.isToday == true) RukuninColors.SecondaryGreen.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
+            ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (myNextRonda?.isToday == true) {
+                            RukuninColors.SecondaryGreen.copy(alpha = 0.16f)
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        },
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = if (myNextRonda?.isToday == true) RukuninColors.SecondaryGreen else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = if (myNextRonda?.isToday == true) {
+                                "Giliran Ronda Malam Ini (${myNextRonda.dayLabel})"
+                            } else {
+                                "Jadwal Ronda Mingguan"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = when {
+                                myNextRonda != null ->
+                                    "Piket Anda: ${myNextRonda.dayLabel}, ${myNextRonda.startTime}–${myNextRonda.endTime} (${myNextRonda.postLocation})"
+                                else -> "Lihat piket ronda 7 hari & posisi jaga RT"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         // Offline Wi-Fi Direct P2P Panel (muncul saat offline atau ada peer lokal)

@@ -33,6 +33,7 @@ data class SiagaChannel(
     val name: String,
     val channelCode: String,
     val channelType: String,
+    val pttAdminOnly: Boolean = true,
 )
 
 data class SiagaGroup(
@@ -126,6 +127,7 @@ data class MemberSafetyStatus(
 
 data class SiagaBootstrapData(
     val currentUserId: String,
+    val myRole: String = "resident",
     val mySafetyStatus: MemberSafetyStatus?,
     val groups: List<SiagaGroup>,
     val activeSos: List<SosAlert>,
@@ -140,3 +142,55 @@ sealed interface PttFloorUiState {
     data class Receiving(val speakerName: String, val priority: String) : PttFloorUiState
     data class Denied(val message: String) : PttFloorUiState
 }
+
+data class RondaAssignment(
+    val id: String,
+    val residentId: String,
+    val fullName: String,
+    val houseCode: String,
+    val isLeader: Boolean,
+    val isMe: Boolean,
+)
+
+data class RondaDaySchedule(
+    val id: String,
+    val dayOfWeek: Int,
+    val dayLabel: String,
+    val shiftName: String,
+    val startTime: String,
+    val endTime: String,
+    val postLocation: String,
+    val notes: String?,
+    val isActive: Boolean,
+    val isToday: Boolean,
+    val isMine: Boolean,
+    val assignments: List<RondaAssignment>,
+)
+
+data class MyRondaSummary(
+    val scheduleId: String,
+    val dayOfWeek: Int,
+    val dayLabel: String,
+    val shiftName: String,
+    val startTime: String,
+    val endTime: String,
+    val postLocation: String,
+    val isToday: Boolean,
+    val isLeader: Boolean,
+    val teammatesCount: Int,
+)
+
+data class RondaResidentOption(
+    val id: String,
+    val fullName: String,
+    val houseCode: String,
+)
+
+data class RondaScheduleData(
+    val canManage: Boolean,
+    val todayDayOfWeek: Int,
+    val todayLabel: String,
+    val mySchedules: List<MyRondaSummary>,
+    val schedules: List<RondaDaySchedule>,
+    val availableResidents: List<RondaResidentOption>,
+)

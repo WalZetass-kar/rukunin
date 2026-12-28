@@ -131,17 +131,23 @@ fun RukuninDashboardSkeleton(modifier: Modifier = Modifier) {
             }
         }
 
-        // 4 horizontal Quick Action tiles skeleton
-        SkeletonBlock(brush = brush, height = 16.dp, widthFraction = 0.3f)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(4) {
-                RukuninCard(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp),
-                ) {
-                    SkeletonBlock(brush = brush, height = 22.dp, widthFraction = 0.5f)
-                    Spacer(Modifier.height(8.dp))
-                    SkeletonBlock(brush = brush, height = 12.dp)
+        // 2x2 Quick Action grid skeleton matching Menu Cepat Warga
+        SkeletonBlock(brush = brush, height = 16.dp, widthFraction = 0.36f)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(2) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(2) {
+                        RukuninCard(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
+                        ) {
+                            SkeletonBlock(brush = brush, height = 34.dp, widthFraction = 0.28f, shape = RoundedCornerShape(10.dp))
+                            Spacer(Modifier.height(10.dp))
+                            SkeletonBlock(brush = brush, height = 14.dp, widthFraction = 0.72f)
+                            Spacer(Modifier.height(6.dp))
+                            SkeletonBlock(brush = brush, height = 11.dp, widthFraction = 0.56f)
+                        }
+                    }
                 }
             }
         }

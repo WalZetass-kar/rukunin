@@ -1,5 +1,9 @@
 package id.rukunin.android.feature.onboarding
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +34,9 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import java.util.Locale
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -109,7 +116,7 @@ fun OnboardingRoute(
                     RukuninBrandMark(modifier = Modifier.size(36.dp))
                     Column {
                         Text(
-                            text = "Rukunin",
+                            text = "RuangRT",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = RukuninColors.CharcoalText,
                         )
@@ -193,7 +200,7 @@ fun OnboardingRoute(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Admin Rukunin sedang meninjau pengajuan RT Anda. Tap tombol di bawah setelah disetujui.",
+                        text = "Admin RuangRT sedang meninjau pengajuan RT Anda. Tap tombol di bawah setelah disetujui.",
                         style = MaterialTheme.typography.bodySmall,
                         color = RukuninColors.MutedSlate,
                     )
@@ -307,7 +314,7 @@ fun OnboardingRoute(
                                     "3 Buku Kas",
                                     "Tagihan Iuran",
                                     "Data Warga & KK",
-                                    "Rukunin Siaga",
+                                    "RuangRT Siaga",
                                 ).forEach { feature ->
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
@@ -544,6 +551,70 @@ fun OnboardingRoute(
                             placeholder = "Contoh: Kepala keluarga / penghuni baru",
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         )
+                        Spacer(Modifier.height(10.dp))
+
+                        val onboardingContext = LocalContext.current
+                        val joinLocationPermissionLauncher = rememberLauncherForActivityResult(
+                            contract = ActivityResultContracts.RequestMultiplePermissions(),
+                        ) { grants ->
+                            val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+                            if (granted) {
+                                viewModel.captureJoinHouseLocation()
+                            }
+                        }
+
+                        if (state.joinLatitude != null && state.joinLongitude != null) {
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "Pin lokasi rumah: %.6f, %.6f",
+                                    state.joinLatitude,
+                                    state.joinLongitude,
+                                ),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = RukuninColors.SecondaryGreen,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            RukuninSecondaryButton(
+                                text = if (state.isLocatingHouse) "Mengambil GPS..." else "Tandai Lokasi Rumah (GPS)",
+                                enabled = !state.isLocatingHouse && !state.isLoading,
+                                onClick = {
+                                    val fineGranted = ContextCompat.checkSelfPermission(
+                                        onboardingContext,
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    val coarseGranted = ContextCompat.checkSelfPermission(
+                                        onboardingContext,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (fineGranted || coarseGranted) {
+                                        viewModel.captureJoinHouseLocation()
+                                    } else {
+                                        joinLocationPermissionLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                                            ),
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (state.joinLatitude != null && state.joinLongitude != null) {
+                                RukuninSecondaryButton(
+                                    text = "Hapus Pin",
+                                    onClick = viewModel::clearJoinHouseLocation,
+                                    modifier = Modifier.weight(0.55f),
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(16.dp))
 
                         RukuninPrimaryButton(

@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
-export const ThemeToggle: React.FC<{ className?: string }> = ({ className = '' }) => {
+export const ThemeToggle: React.FC<{
+  className?: string;
+  variant?: 'light' | 'sidebar';
+}> = ({ className = '', variant = 'light' }) => {
   const [dark, setDark] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const saved = window.localStorage.getItem('rukunin_theme');
@@ -21,13 +24,18 @@ export const ThemeToggle: React.FC<{ className?: string }> = ({ className = '' }
     }
   }, [dark]);
 
+  const variantClass =
+    variant === 'sidebar'
+      ? 'rukunin-sidebar-icon-btn p-2 rounded-xl border border-[#CBE0D5] bg-white/75 text-[#284C42] hover:bg-white transition-colors'
+      : 'rukunin-theme-toggle-btn p-2 rounded-xl border border-[#DCE6E1] bg-[#FCFDFC] text-[#284C42] hover:bg-[#EFF5F2] transition-colors';
+
   return (
     <button
       type="button"
       onClick={() => setDark((prev) => !prev)}
       aria-label={dark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
       title={dark ? 'Mode Terang' : 'Mode Gelap'}
-      className={`p-2 rounded-lg border border-[#E2E8F0] bg-white text-[#173C35] hover:bg-[#F5F7F4] transition-colors ${className}`}
+      className={`${variantClass} ${className}`}
     >
       {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
     </button>

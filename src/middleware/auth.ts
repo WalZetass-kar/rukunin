@@ -37,7 +37,7 @@ async function upsertAuthenticatedUser(decoded: DecodedIdToken): Promise<DbUserR
   const displayName =
     typeof decoded.name === 'string' && decoded.name.trim().length > 0
       ? decoded.name.trim()
-      : email.split('@')[0] || 'Pengguna Rukunin';
+      : email.split('@')[0] || 'Pengguna RuangRT';
 
   const result = await db
     .insert(users)
@@ -59,8 +59,15 @@ export async function resolveUserFromToken(token: string): Promise<{
   dbUser: DbUserRecord;
   firebaseUser?: DecodedIdToken;
 } | null> {
-  const localPayload = verifyLocalToken(token);
-  if (localPayload) {
+  const trimmed = token.trim();
+  if (!trimmed) return null;
+
+  // Local tokens use prefix "local." — never fall through to Firebase Admin verifyIdToken
+  // when a local token is expired or signed with an older AUTH_SECRET.
+  if (trimmed.startsWith('local.')) {
+    const localPayload = verifyLocalToken(trimmed);
+    if (!localPayload) return null;
+
     const [dbUser] = await db
       .select({
         id: users.id,
@@ -79,7 +86,12 @@ export async function resolveUserFromToken(token: string): Promise<{
     return { dbUser };
   }
 
-  const decoded = await adminAuth.verifyIdToken(token);
+  // Firebase ID tokens must be 3-part compact JWTs (header.payload.signature).
+  if (trimmed.split('.').length !== 3) {
+    return null;
+  }
+
+  const decoded = await adminAuth.verifyIdToken(trimmed);
   const dbUser = await upsertAuthenticatedUser(decoded);
   return { dbUser, firebaseUser: decoded };
 }
@@ -235,7 +247,7 @@ export const requirePlatformAdmin = (
   }
   if (!req.dbUser.isPlatformAdmin) {
     res.status(403).json({
-      error: { code: 'PLATFORM_ADMIN_REQUIRED', message: 'Hanya Super Admin Rukunin yang dapat mengakses fitur ini.' },
+      error: { code: 'PLATFORM_ADMIN_REQUIRED', message: 'Hanya Super Admin RuangRT yang dapat mengakses fitur ini.' },
     });
     return;
   }

@@ -32,7 +32,7 @@ const PROBLEM_SOLUTIONS = [
       'Menghitung saldo akhir per pos dana seperti sampah, ronda, dan sosial sebelum rapat sering butuh berjam-jam.',
     solutionTitle: 'Rekap otomatis dengan format cetak A4 siap dibagikan',
     solutionDetail:
-      'Rukunin merangkum pemasukan, pengeluaran, dan saldo akhir tiap buku kas secara langsung maupun dalam CSV.',
+      'RuangRT merangkum pemasukan, pengeluaran, dan saldo akhir tiap buku kas secara langsung maupun dalam CSV.',
   },
 ];
 
@@ -76,7 +76,7 @@ export const EditorialSections: React.FC = () => {
             </div>
             <div className="lg:col-span-7">
               <p className="text-base sm:text-lg text-[#202925] max-w-[56ch] leading-relaxed">
-                Pengurus RT bekerja secara sukarela di sela kesibukan. Rukunin menata administrasi
+                Pengurus RT bekerja secara sukarela di sela kesibukan. RuangRT menata administrasi
                 berulang agar serah terima tugas tetap jelas dan warga tenang.
               </p>
             </div>

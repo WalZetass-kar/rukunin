@@ -11,7 +11,10 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   PauseCircle,
+  PenTool,
   PlusCircle,
   PowerOff,
   QrCode,
@@ -32,7 +35,9 @@ import { apiJson, logOut } from '../lib/firebase.ts';
 import { formatDateTimeId } from '../lib/format.ts';
 import { RukuninLogo } from './RukuninLogo.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
-import { ConfirmDialog, Modal } from './UIPrimitives.tsx';
+import { AnimatedNumber, ConfirmDialog, FloatingToast, Modal } from './UIPrimitives.tsx';
+import { SignatureModal } from './SignatureManager.tsx';
+import { PlatformAndroidAppTab } from './PlatformAndroidAppTab.tsx';
 
 function AdminPill({
   tone,
@@ -56,7 +61,7 @@ function AdminPill({
   );
 }
 
-type PlatformTab = 'overview' | 'tenants' | 'wa' | 'users' | 'logs';
+type PlatformTab = 'overview' | 'tenants' | 'wa' | 'android' | 'users' | 'logs';
 
 interface WaStatus {
   status: 'disconnected' | 'connecting' | 'qr_ready' | 'pairing_ready' | 'connected';
@@ -173,6 +178,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
+  const [signatureModalOpen, setSignatureModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PlatformTenantRow | null>(null);
   const [noteModal, setNoteModal] = useState<{
     tenant: PlatformTenantRow;
@@ -416,6 +422,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
       icon: Bot,
       dot: wa?.status === 'connected' ? 'connected' : wa?.status === 'disconnected' ? 'off' : 'pending',
     },
+    { id: 'android', label: 'Aplikasi Android', icon: Smartphone },
     { id: 'users', label: 'Pengguna Platform', icon: Users },
     { id: 'logs', label: 'Log Aktivitas', icon: Activity },
   ];
@@ -423,7 +430,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
   const currentTabTitle = navItems.find((n) => n.id === tab)?.label ?? 'Ringkasan Platform';
 
   const renderSidebarNav = (isMobile: boolean) => (
-    <nav aria-label="Menu Super Admin" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+    <nav aria-label="Menu Super Admin" className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
       {navItems.map((item) => {
         const Icon = item.icon;
         const isActive = tab === item.id;
@@ -435,14 +442,14 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
               setTab(item.id);
               if (isMobile) setMobileMenuOpen(false);
             }}
-            className={`w-full ${isMobile ? 'min-h-[44px]' : ''} flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+            className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium border transition-colors whitespace-nowrap ${
               isActive
-                ? 'bg-[#2E765D] text-white shadow-xs'
-                : 'text-white/80 hover:bg-white/10 hover:text-white'
+                ? 'rukunin-nav-active font-semibold'
+                : 'border-transparent text-white/75 hover:bg-white/[0.07] hover:text-white'
             }`}
           >
-            <span className="inline-flex items-center gap-3">
-              <Icon className="w-4 h-4 shrink-0" />
+            <span className="inline-flex items-center gap-2.5">
+              <Icon className="w-[17px] h-[17px] shrink-0 opacity-90" />
               <span>{item.label}</span>
             </span>
             {typeof item.badge === 'number' && item.badge > 0 && (
@@ -467,48 +474,72 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
     </nav>
   );
 
+  const adminInitials = (userName || 'SA')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+
   const renderSidebarFooter = (isMobile: boolean) => (
-    <div className="p-4 border-t border-white/10 space-y-2.5">
-      {hasActiveMembership && onBack && (
+    <div className="rukunin-sidebar-footer p-3 space-y-2.5">
+      <div
+        className={
+          !isMobile && sidebarCollapsed
+            ? 'flex flex-col items-center gap-1.5'
+            : hasActiveMembership && onBack
+              ? 'grid grid-cols-2 gap-1.5'
+              : 'flex'
+        }
+      >
+        {hasActiveMembership && onBack && (
+          <button
+            type="button"
+            onClick={() => {
+              if (isMobile) setMobileMenuOpen(false);
+              onBack();
+            }}
+            title="Kembali ke Dashboard RT"
+            className={`rukunin-sidebar-pill ${!isMobile && sidebarCollapsed ? 'p-2' : 'flex-1 px-2.5 py-1.5'} flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold transition-colors`}
+          >
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0 text-[#3B7D65]" />
+            {(isMobile || !sidebarCollapsed) && <span className="truncate">Dashboard RT</span>}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
             if (isMobile) setMobileMenuOpen(false);
-            onBack();
+            onOpenOnboarding();
           }}
-          title="Kembali ke Dashboard RT"
-          className="w-full flex items-center justify-center gap-2 rounded-lg bg-white/10 hover:bg-white/15 px-3 py-2 text-xs font-medium text-white transition-colors"
+          title="Daftar atau Gabung RT"
+          className={`rukunin-sidebar-pill ${!isMobile && sidebarCollapsed ? 'p-2' : 'flex-1 px-2.5 py-1.5'} flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold transition-colors`}
         >
-          <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-          {(isMobile || !sidebarCollapsed) && <span>Kembali ke Dashboard RT</span>}
+          <PlusCircle className="w-3.5 h-3.5 shrink-0 text-[#3B7D65]" />
+          {(isMobile || !sidebarCollapsed) && <span className="truncate">Tambah RT</span>}
         </button>
-      )}
-      <button
-        type="button"
-        onClick={() => {
-          if (isMobile) setMobileMenuOpen(false);
-          onOpenOnboarding();
-        }}
-        title="Daftar atau Gabung RT"
-        className="w-full flex items-center justify-center gap-2 rounded-lg bg-white/10 hover:bg-white/15 px-3 py-2 text-xs font-medium text-white transition-colors"
-      >
-        <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-        {(isMobile || !sidebarCollapsed) && <span>Daftar / Gabung RT</span>}
-      </button>
+      </div>
 
       <div
-        className={`flex pt-1 ${
-          !isMobile && sidebarCollapsed ? 'flex-col items-center gap-2' : 'items-center justify-between gap-2'
+        className={`rukunin-sidebar-card rounded-xl ${
+          !isMobile && sidebarCollapsed
+            ? 'p-1.5 flex flex-col items-center gap-1.5'
+            : 'p-2 flex items-center justify-between gap-2'
         }`}
       >
         {(isMobile || !sidebarCollapsed) && (
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-white truncate">{userName}</p>
-            <p className="text-[11px] text-white/60 truncate">{userEmail}</p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-[#4A8A73] border border-white/20 flex items-center justify-center text-[11px] font-bold text-white shrink-0">
+              {adminInitials}
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#23453C] truncate leading-tight">{userName}</p>
+              <p className="text-[10px] text-[#5B7A70] truncate mt-0.5">{userEmail}</p>
+            </div>
           </div>
         )}
-        <div className={`flex items-center shrink-0 ${!isMobile && sidebarCollapsed ? 'flex-col gap-2' : 'gap-1'}`}>
-          <ThemeToggle />
+        <div className={`flex items-center shrink-0 ${!isMobile && sidebarCollapsed ? 'flex-col gap-1.5' : 'gap-1'}`}>
+          <ThemeToggle variant="sidebar" />
           <button
             type="button"
             onClick={() => {
@@ -517,7 +548,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
             }}
             title="Keluar Akun"
             aria-label="Keluar dari akun"
-            className="p-2 rounded-lg text-white/80 hover:text-white hover:bg-red-500/20 shrink-0"
+            className="rukunin-sidebar-icon-btn p-2 rounded-xl border transition-colors shrink-0"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -527,38 +558,44 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#F5F7F4] text-[#202925] flex">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F3F6F3] text-[#2B3B36] flex">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex lg:flex-col bg-[#173C35] text-white shrink-0 sticky top-0 h-screen transition-all duration-200 ${
-          sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'
+        className={`hidden lg:flex lg:flex-col rukunin-sidebar-shell shrink-0 sticky top-0 h-screen overflow-x-hidden rukunin-sidebar-smooth ${
+          sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[264px]'
         }`}
       >
         <div
-          className={`h-16 flex items-center border-b border-white/10 ${
-            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-5'
+          className={`h-16 flex items-center ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
           }`}
         >
-          {!sidebarCollapsed && <RukuninLogo variant="dark" />}
+          {!sidebarCollapsed && <RukuninLogo variant="light" />}
           <button
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
-            title={sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'}
-            aria-label={sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'}
-            className="p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+            title={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+            aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+            className="rukunin-sidebar-icon-btn p-2 rounded-xl border transition-colors"
           >
-            <Menu className="w-5 h-5" />
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
           </button>
         </div>
 
         {!sidebarCollapsed && (
-          <div className="px-4 py-3.5 border-b border-white/10 flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#2E765D] flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4 text-white" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white">Super Admin</p>
-              <p className="text-[11px] text-white/65 truncate">Kontrol Platform Rukunin</p>
+          <div className="px-3 pb-2.5">
+            <div className="rukunin-sidebar-card rounded-xl px-3 py-2.5 flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#D5E8DE] border border-[#BFD9CC] flex items-center justify-center shrink-0 text-[#2E6654]">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#23453C] leading-snug">Super Admin</p>
+                <p className="text-[11px] text-[#4C7A6B] truncate">Kontrol Platform RuangRT</p>
+              </div>
             </div>
           </div>
         )}
@@ -578,23 +615,25 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-black/45" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative w-72 max-w-[82vw] bg-[#173C35] text-white flex flex-col h-full z-10">
-            <div className="h-14 px-4 flex items-center justify-between border-b border-white/10">
-              <RukuninLogo variant="dark" />
+        <div className="lg:hidden fixed inset-0 z-[1050] flex">
+          <div className="fixed inset-0 bg-black/35 rukunin-modal-backdrop" onClick={() => setMobileMenuOpen(false)} />
+          <aside className="relative w-72 max-w-[84vw] rukunin-sidebar-shell flex flex-col h-[100dvh] z-10 rukunin-modal-panel">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-[#CFE0D7] shrink-0">
+              <RukuninLogo variant="light" />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Tutup menu"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-white"
+                className="rukunin-sidebar-icon-btn min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="px-4 py-3 border-b border-white/10 flex items-center gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-300" />
-              <span className="text-xs font-bold">Panel Super Admin Rukunin</span>
+            <div className="px-3 py-2.5 shrink-0">
+              <div className="rukunin-sidebar-card rounded-xl px-3 py-2 flex items-center gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-[#2E6654] shrink-0" />
+                <span className="text-xs font-bold text-[#23453C]">Panel Super Admin RuangRT</span>
+              </div>
             </div>
             {renderSidebarNav(true)}
             {renderSidebarFooter(true)}
@@ -604,7 +643,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 h-14 lg:h-16 bg-white/95 backdrop-blur-sm border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 h-14 lg:h-16 bg-white/95 backdrop-blur-sm border-b border-[#DCE5E0] shadow-[0_1px_2px_rgba(15,41,36,0.03)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -622,6 +661,15 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSignatureModalOpen(true)}
+              title="Tanda Tangan Saya"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-xs font-semibold text-[#173C35] hover:bg-[#F5F7F4]"
+            >
+              <PenTool className="w-3.5 h-3.5 text-[#2E7D5B]" />
+              <span className="hidden sm:inline">Tanda Tangan</span>
+            </button>
             <button
               type="button"
               onClick={() => void loadAll(false)}
@@ -645,7 +693,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto space-y-6">
+        <main className="flex-1 min-w-0 px-3.5 sm:px-6 lg:px-8 py-5 sm:py-6 max-w-7xl w-full mx-auto space-y-5 sm:space-y-6">
           {error && (
             <div className="rounded-xl border border-[#DC2626]/30 bg-red-50 px-4 py-3 text-sm text-[#DC2626] flex items-center justify-between gap-3">
               <span>{error}</span>
@@ -654,15 +702,9 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
               </button>
             </div>
           )}
-          {message && (
-            <div className="rounded-xl border border-[#2E765D]/40 bg-[#E8F1EE] px-4 py-3 text-sm text-[#173C35] flex items-center justify-between gap-3">
-              <span>{message}</span>
-              <button type="button" onClick={() => setMessage(null)} className="text-xs font-bold underline">
-                Tutup
-              </button>
-            </div>
-          )}
+          <FloatingToast message={message} tone="success" onClose={() => setMessage(null)} />
 
+          <div key={tab} className="rukunin-page-enter space-y-6">
           {tab === 'overview' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -673,6 +715,8 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                     sub: `${overview?.tenants.active ?? 0} aktif · ${overview?.tenants.suspended ?? 0} ditangguhkan`,
                     icon: Building2,
                     tone: 'bg-[#E8F1EE] text-[#173C35]',
+                    motif: 'rukunin-motif-community',
+                    stagger: 'rukunin-stagger-1',
                   },
                   {
                     label: 'Menunggu Persetujuan',
@@ -680,6 +724,8 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                     sub: (overview?.tenants.pending ?? 0) > 0 ? 'Perlu review Super Admin' : 'Semua pengajuan terproses',
                     icon: ShieldAlert,
                     tone: 'bg-amber-100 text-[#B45309]',
+                    motif: 'rukunin-motif-alert',
+                    stagger: 'rukunin-stagger-2',
                   },
                   {
                     label: 'Total Akun Pengguna',
@@ -687,6 +733,8 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                     sub: `${overview?.users.admins ?? 0} Super Admin · ${overview?.users.active ?? 0} aktif`,
                     icon: Users,
                     tone: 'bg-blue-50 text-blue-700',
+                    motif: 'rukunin-motif-grid',
+                    stagger: 'rukunin-stagger-3',
                   },
                   {
                     label: 'Rumah & Data Warga',
@@ -694,27 +742,34 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                     sub: `${overview?.households ?? 0} rumah tangga terdaftar`,
                     icon: Home,
                     tone: 'bg-[#E8F1EE] text-[#2E765D]',
+                    motif: 'rukunin-motif-finance',
+                    stagger: 'rukunin-stagger-4',
                   },
                 ].map((stat) => {
                   const StatIcon = stat.icon;
                   return (
-                    <div key={stat.label} className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3">
+                    <div
+                      key={stat.label}
+                      className={`rukunin-stagger-item ${stat.stagger} rukunin-card-interactive rukunin-card-stat ${stat.motif} rounded-2xl border bg-white p-5 space-y-3`}
+                    >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-[#64748B]">{stat.label}</span>
                         <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${stat.tone}`}>
                           <StatIcon className="w-4 h-4" />
                         </span>
                       </div>
-                      <p className="text-2xl font-bold text-[#173C35] tabular-nums">{stat.value}</p>
+                      <p className="text-2xl font-bold text-[#173C35] tabular-nums">
+                        <AnimatedNumber value={stat.value} />
+                      </p>
                       <p className="text-xs text-[#64748B]">{stat.sub}</p>
                     </div>
                   );
                 })}
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="rukunin-stagger-item rukunin-stagger-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
                 {/* Pending Approvals Quick Panel */}
-                <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+                <div className="lg:col-span-7 rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
                       <h2 className="text-base font-bold text-[#173C35]">Pengajuan RT Terbaru</h2>
@@ -778,7 +833,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                 </div>
 
                 {/* WhatsApp Bot Summary Card */}
-                <div className="lg:col-span-5 rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+                <div className="lg:col-span-5 rukunin-card-interactive rukunin-card-info rukunin-motif-siaga rounded-2xl border bg-white p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <h2 className="text-base font-bold text-[#173C35]">Bot WhatsApp Baileys</h2>
                     <AdminPill
@@ -1235,11 +1290,13 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
             </div>
           )}
 
+          {tab === 'android' && <PlatformAndroidAppTab />}
+
           {tab === 'logs' && (
             <div className="rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden">
               <div className="p-5 border-b border-[#E2E8F0]">
                 <h2 className="text-base font-bold text-[#173C35]">Log Aktivitas Lintas-RT</h2>
-                <p className="text-xs text-[#64748B]">50 aktivitas audit terbaru dari seluruh lingkungan RT di Rukunin.</p>
+                <p className="text-xs text-[#64748B]">50 aktivitas audit terbaru dari seluruh lingkungan RT di RuangRT.</p>
               </div>
               <div className="overflow-x-auto">
                 <table className="rukunin-table">
@@ -1277,6 +1334,19 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
               </div>
             </div>
           )}
+          </div>
+
+          <footer className="pt-4 border-t border-[#DCE6E1] text-center text-xs text-[#52605A]">
+            RuangRT · Developer By{' '}
+            <a
+              href="https://www.mihwalmaulana.my.id/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#2E765D] hover:text-[#173C35] underline underline-offset-4 transition-colors"
+            >
+              WalZetass-Kar
+            </a>
+          </footer>
         </main>
       </div>
 
@@ -1342,10 +1412,12 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
         onCancel={() => setDeleteTarget(null)}
       />
 
+      <SignatureModal open={signatureModalOpen} onClose={() => setSignatureModalOpen(false)} />
+
       <ConfirmDialog
         open={confirmLogoutOpen}
         title="Keluar dari Akun Super Admin?"
-        description="Anda akan keluar dari panel Super Admin Rukunin dan perlu masuk kembali untuk mengaksesnya."
+        description="Anda akan keluar dari panel Super Admin RuangRT dan perlu masuk kembali untuk mengaksesnya."
         confirmLabel="Ya, Keluar"
         danger
         onConfirm={async () => {

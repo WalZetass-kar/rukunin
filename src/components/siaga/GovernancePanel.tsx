@@ -14,7 +14,7 @@ import {
 import { apiJson } from '../../lib/firebase.ts';
 import { formatDateTimeId } from '../../lib/format.ts';
 import { ListRowsSkeleton } from '../Skeletons.tsx';
-import { ConfirmDialog, EmptyState, Modal } from '../UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal } from '../UIPrimitives.tsx';
 import {
   BATTERY_POLICY_LABELS,
   BRIDGE_MODE_LABELS,
@@ -43,8 +43,30 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
   userRole,
   onGroupsChanged,
 }) => {
-  const canAdminister = userRole === 'rt_chair' || userRole === 'staff';
+  const canAdminister = userRole === 'rt_chair' || userRole === 'staff' || userRole === 'treasurer';
   const activeGroup = groups.find((g) => g.id === selectedGroupId) ?? groups[0] ?? null;
+
+  const handleToggleChannelAdminOnly = async (channelId: string, nextAdminOnly: boolean) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiJson(`/api/v1/siaga/channels/${channelId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ pttAdminOnly: nextAdminOnly }),
+      });
+      setNotice(
+        nextAdminOnly
+          ? 'Kanal disetel ke Mode Siaran Pengurus RT (Warga hanya mendengar).'
+          : 'Kanal dibuka untuk semua anggota aktif.',
+      );
+      onGroupsChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengubah mode kanal Walkie-Talkie.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const [tab, setTab] = useState<'groups' | 'devices' | 'audit'>(canAdminister ? 'groups' : 'devices');
   const [members, setMembers] = useState<SiagaGroupMemberDetail[]>([]);
@@ -207,7 +229,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
     try {
       await apiJson(`/api/v1/siaga/devices/${revokeTarget.id}/revoke`, {
         method: 'POST',
-        body: JSON.stringify({ reason: 'Dicabut melalui panel perangkat Rukunin Siaga' }),
+        body: JSON.stringify({ reason: 'Dicabut melalui panel perangkat RuangRT Siaga' }),
       });
       setRevokeTarget(null);
       setNotice('Perangkat telah dicabut kepercayaannya.');
@@ -258,7 +280,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
             <ArrowLeft className="w-4 h-4" />
             <span>Kembali ke Tata Kelola Siaga</span>
           </button>
-          <h2 className="text-lg font-bold text-[#173C35] tracking-tight">Buat Grup Rukunin Siaga Baru</h2>
+          <h2 className="text-lg font-bold text-[#173C35] tracking-tight">Buat Grup RuangRT Siaga Baru</h2>
         </div>
 
         {error && (
@@ -341,18 +363,20 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
       {/* Sub-tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-3">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setTab('groups')}
-            className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-              tab === 'groups'
-                ? 'bg-[#173C35] text-white'
-                : 'bg-white border border-[#E2E8F0] text-[#475569] hover:bg-[#F5F7F4]'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Grup & Anggota</span>
-          </button>
+          {canAdminister && (
+            <button
+              type="button"
+              onClick={() => setTab('groups')}
+              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                tab === 'groups'
+                  ? 'bg-[#173C35] text-white'
+                  : 'bg-white border border-[#E2E8F0] text-[#475569] hover:bg-[#F5F7F4]'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Grup & Anggota</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setTab('devices')}
@@ -387,11 +411,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
           {error}
         </div>
       )}
-      {notice && (
-        <div className="rounded-xl border border-[#2E765D]/30 bg-[#ECFDF5] px-4 py-2.5 text-xs text-[#173C35]">
-          {notice}
-        </div>
-      )}
+      <FloatingToast message={notice} tone="success" onClose={() => setNotice(null)} />
 
       {/* TAB 1: GROUPS & MEMBERS */}
       {tab === 'groups' && (
@@ -431,7 +451,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
             <ArrowLeft className="w-4 h-4" />
             <span>Kembali ke Tata Kelola Siaga</span>
           </button>
-          <h2 className="text-lg font-bold text-[#173C35] tracking-tight">Buat Grup Rukunin Siaga Baru</h2>
+          <h2 className="text-lg font-bold text-[#173C35] tracking-tight">Buat Grup RuangRT Siaga Baru</h2>
         </div>
 
         {error && (
@@ -514,7 +534,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
                     key={g.id}
                     type="button"
                     onClick={() => onSelectGroup(g.id)}
-                    className={`text-left p-4 rounded-xl border transition-colors ${
+                    className={`rukunin-card-interactive rukunin-card-action rukunin-motif-siaga text-left p-4 rounded-2xl border ${
                       selected
                         ? 'border-[#2E765D] bg-[#F5F7F4]'
                         : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1]'
@@ -532,6 +552,53 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
               })}
             </div>
           </div>
+
+          {activeGroup && (
+            <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-[#173C35]">
+                  Pengaturan Kanal Walkie-Talkie: {activeGroup.name}
+                </h3>
+                <p className="text-xs text-[#64748B]">
+                  Mode Channel membatasi bicara Walkie-Talkie hanya untuk Pengurus RT sementara warga mendengar.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {activeGroup.channels.map((ch) => {
+                  const adminOnly = ch.pttAdminOnly !== false;
+                  return (
+                    <div
+                      key={ch.id}
+                      className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#173C35] truncate">
+                          {ch.channelCode} · {ch.name}
+                        </p>
+                        <p className="text-[11px] text-[#475569] mt-0.5">
+                          {adminOnly ? 'Channel Broadcast Pengurus Only' : 'Terbuka Semua Anggota'}
+                        </p>
+                      </div>
+                      {canAdminister && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleToggleChannelAdminOnly(ch.id, !adminOnly)}
+                          className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                            adminOnly
+                              ? 'bg-[#173C35] text-white hover:bg-[#1f5148]'
+                              : 'border border-[#E2E8F0] bg-white text-[#173C35] hover:bg-[#F1F5F9]'
+                          }`}
+                        >
+                          {adminOnly ? 'Buka ke Warga' : 'Kunci Pengurus'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {activeGroup && (
             <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
@@ -648,7 +715,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
             <div>
               <h2 className="text-sm font-bold text-[#173C35]">Perangkat Terdaftar</h2>
               <p className="text-xs text-[#64748B]">
-                Cabut kepercayaan perangkat yang hilang agar tidak dapat mengakses saluran Rukunin Siaga.
+                Cabut kepercayaan perangkat yang hilang agar tidak dapat mengakses saluran RuangRT Siaga.
               </p>
             </div>
 
@@ -657,7 +724,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
             ) : devices.length === 0 ? (
               <EmptyState
                 title="Belum ada perangkat terdaftar"
-                description="Perangkat browser atau Android Anda akan tercatat otomatis saat membuka Rukunin Siaga."
+                description="Perangkat browser atau Android Anda akan tercatat otomatis saat membuka RuangRT Siaga."
               />
             ) : (
               <div className="divide-y divide-[#F1F5F9]">
@@ -676,7 +743,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
             <ArrowLeft className="w-4 h-4" />
             <span>Kembali ke Tata Kelola Siaga</span>
           </button>
-          <h2 className="text-lg font-bold text-[#173C35] tracking-tight">Buat Grup Rukunin Siaga Baru</h2>
+          <h2 className="text-lg font-bold text-[#173C35] tracking-tight">Buat Grup RuangRT Siaga Baru</h2>
         </div>
 
         {error && (
@@ -844,7 +911,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
       {tab === 'audit' && canAdminister && (
         <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
           <div>
-            <h2 className="text-sm font-bold text-[#173C35]">Log Audit Keamanan Rukunin Siaga</h2>
+            <h2 className="text-sm font-bold text-[#173C35]">Log Audit Keamanan RuangRT Siaga</h2>
             <p className="text-xs text-[#64748B]">
               Catatan aktivitas operasional Siaga (SOS, status, perangkat, grup, bridge) terpisah dari log akuntansi kas.
             </p>
@@ -854,7 +921,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
           ) : auditLogs.length === 0 ? (
             <EmptyState
               title="Belum ada log audit Siaga"
-              description="Aktivitas keamanan dan darurat Rukunin Siaga akan tercatat otomatis di sini."
+              description="Aktivitas keamanan dan darurat RuangRT Siaga akan tercatat otomatis di sini."
             />
           ) : (
             <div className="rukunin-table-wrap">
@@ -1100,7 +1167,7 @@ export const GovernancePanel: React.FC<GovernancePanelProps> = ({
       <ConfirmDialog
         open={Boolean(revokeTarget)}
         title="Cabut Kepercayaan Perangkat?"
-        description={`Perangkat "${revokeTarget?.deviceName ?? ''}" akan segera kehilangan akses Rukunin Siaga dan mode Bridge-nya dinonaktifkan.`}
+        description={`Perangkat "${revokeTarget?.deviceName ?? ''}" akan segera kehilangan akses RuangRT Siaga dan mode Bridge-nya dinonaktifkan.`}
         confirmLabel="Ya, Cabut Perangkat"
         danger
         loading={busy}

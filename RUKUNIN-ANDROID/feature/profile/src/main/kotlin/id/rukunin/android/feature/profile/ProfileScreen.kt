@@ -1,13 +1,19 @@
 package id.rukunin.android.feature.profile
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +24,8 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.HomeWork
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.core.content.ContextCompat
+import java.util.Locale
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -203,9 +211,26 @@ fun ProfileEditContent(
 ) {
     val active = session.activeMembership!!
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
-    LaunchedEffect(session.user.id, active.tenantId) {
-        viewModel.init(session.user.fullName, session.user.phone, active.role)
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            viewModel.captureCurrentHouseLocation()
+        }
+    }
+
+    LaunchedEffect(session.user.id, active.tenantId, session.linkedResident?.latitude, session.linkedResident?.longitude) {
+        viewModel.init(
+            session.user.fullName,
+            session.user.phone,
+            active.role,
+            session.linkedResident?.latitude,
+            session.linkedResident?.longitude,
+        )
     }
 
     Column(
@@ -240,6 +265,86 @@ fun ProfileEditContent(
                 isLoading = state.isSaving,
                 onClick = { viewModel.saveProfile(onRefreshSession) },
             )
+        }
+
+        session.linkedResident?.let { res ->
+            RukuninCard {
+                Text("Titik Lokasi Rumah (${res.houseCode})", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Tandai posisi GPS rumah Anda agar Ketua/Pengurus RT mudah menemukan lokasi rumah saat kunjungan atau kondisi darurat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                val lat = state.houseLatitude
+                val lng = state.houseLongitude
+                if (lat != null && lng != null) {
+                    Text(
+                        text = String.format(Locale.US, "Koordinat: %.6f, %.6f", lat, lng),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = RukuninColors.SecondaryGreen,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RukuninSecondaryButton(
+                            text = "Buka Peta",
+                            onClick = {
+                                val uri = Uri.parse("https://www.google.com/maps?q=$lat,$lng")
+                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        RukuninSecondaryButton(
+                            text = "Hapus Pin",
+                            onClick = viewModel::clearHouseLocationDraft,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                } else {
+                    Text(
+                        text = "Belum ada koordinat rumah tersimpan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                RukuninSecondaryButton(
+                    text = if (state.isLocatingHouse) "Mengambil GPS..." else "Ambil Lokasi GPS Saat Ini",
+                    enabled = !state.isLocatingHouse && !state.isSaving,
+                    onClick = {
+                        val fineGranted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val coarseGranted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (fineGranted || coarseGranted) {
+                            viewModel.captureCurrentHouseLocation()
+                        } else {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                ),
+                            )
+                        }
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+                RukuninPrimaryButton(
+                    text = "Simpan Lokasi Rumah",
+                    isLoading = state.isSaving,
+                    onClick = { viewModel.saveHouseLocation(onRefreshSession) },
+                )
+            }
         }
     }
 }
@@ -363,7 +468,7 @@ fun LogoutConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Keluar dari Akun Rukunin?") },
+        title = { Text("Keluar dari Akun RuangRT?") },
         text = { Text("Anda harus masuk kembali menggunakan email dan kata sandi untuk mengakses data RT.") },
         confirmButton = {
             TextButton(onClick = onConfirm) {

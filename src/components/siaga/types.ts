@@ -1,4 +1,4 @@
-export type SiagaSubTab = 'overview' | 'ptt' | 'sos' | 'chat' | 'map' | 'governance';
+export type SiagaSubTab = 'overview' | 'ptt' | 'sos' | 'ronda' | 'chat' | 'map' | 'governance';
 
 export type SafetyStatusValue = 'safe' | 'need_help' | 'injured' | 'unknown' | 'offline';
 
@@ -16,6 +16,7 @@ export interface SiagaChannel {
   name: string;
   channelCode: string;
   channelType: string;
+  pttAdminOnly?: boolean;
   priorityLevel: number;
 }
 
@@ -147,6 +148,31 @@ export interface SiagaBootstrapData {
   activeBridgeCount: number;
   onlineUsers: SiagaOnlineUser[];
   activeFloors: SiagaActiveFloor[];
+  sosWindow?: {
+    isOpen: boolean;
+    startTime: string;
+    endTime: string;
+    timezone: string;
+    currentTimeWib: string;
+  };
+}
+
+export function getClientSosWindowStatus(now: Date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const hour = (Number(parts.find((p) => p.type === 'hour')?.value ?? '0') || 0) % 24;
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0') || 0;
+  const totalMinutes = hour * 60 + minute;
+  return {
+    isOpen: totalMinutes >= 8 * 60 && totalMinutes < 17 * 60,
+    startTime: '08:00',
+    endTime: '17:00',
+    currentTimeWib: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+  };
 }
 
 export interface SiagaMessage {

@@ -34,7 +34,7 @@ import id.rukunin.android.core.database.entity.PendingSyncOperation
         PendingSyncOperation::class,
         DeviceSession::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class RukuninDatabase : RoomDatabase() {

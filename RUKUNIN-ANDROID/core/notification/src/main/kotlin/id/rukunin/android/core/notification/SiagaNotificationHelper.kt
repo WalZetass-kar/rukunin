@@ -35,7 +35,7 @@ class SiagaNotificationHelper @Inject constructor(
         val channels = listOf(
             NotificationChannel(
                 SiagaNotificationChannels.CHANNEL_SOS_CRITICAL,
-                "SOS Darurat Rukunin Siaga",
+                "SOS Darurat RuangRT Siaga",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "Peringatan darurat warga yang membutuhkan respon segera"
@@ -51,7 +51,7 @@ class SiagaNotificationHelper @Inject constructor(
             },
             NotificationChannel(
                 SiagaNotificationChannels.CHANNEL_CHAT_MESSAGES,
-                "Pesan Grup Rukunin Siaga",
+                "Pesan Grup RuangRT Siaga",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ),
             NotificationChannel(
@@ -125,7 +125,7 @@ class SiagaNotificationHelper @Inject constructor(
 
     fun showChatNotification(
         groupId: String,
-        title: String = "Pesan Baru Rukunin Siaga",
+        title: String = "Pesan Baru RuangRT Siaga",
         body: String = "Ada pesan baru di grup Siaga",
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

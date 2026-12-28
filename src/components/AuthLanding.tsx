@@ -2,15 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { Menu, ShieldCheck, User, X } from 'lucide-react';
 import { MotionConfig, motion } from 'motion/react';
 import { loginLocalDemo, registerWithEmail, signInWithEmail } from '../lib/firebase.ts';
+import { HeroLandingBotanical } from './BotanicalOrnaments.tsx';
 import { RukuninLogo } from './RukuninLogo.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 import { Modal } from './UIPrimitives.tsx';
 import { CommunityNewsSection } from './landing/CommunityNewsSection.tsx';
+import {
+  AndroidAppSection,
+  AndroidInstallPopup,
+  usePublicAndroidApp,
+} from './landing/AndroidAppShowcase.tsx';
 import { WordRevealTitle, useLandingLenis } from './landing/MotionPrimitives.tsx';
 import { TrustAndFaqSections } from './landing/TrustAndFaqSections.tsx';
 
 const NAV_LINKS = [
   { href: '#kabar', label: 'Kabar Warga' },
+  { href: '#aplikasi', label: 'Aplikasi Android' },
   { href: '#keamanan', label: 'Siaga & Keamanan' },
 ];
 
@@ -32,6 +39,7 @@ export const AuthLanding: React.FC<{
 
   const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [demoBusy, setDemoBusy] = useState<'rt_chair' | 'resident' | null>(null);
+  const androidApp = usePublicAndroidApp();
 
   const lenisRef = useLandingLenis();
 
@@ -117,7 +125,7 @@ export const AuthLanding: React.FC<{
     <MotionConfig reducedMotion="user">
       <div
         onClick={handleRootAnchorClick}
-        className="min-h-[100svh] bg-[#F5F7F4] text-[#202925] flex flex-col"
+        className="min-h-[100svh] w-full overflow-x-clip bg-[#F5F7F4] text-[#202925] flex flex-col"
       >
       <a
         href="#main-content"
@@ -126,8 +134,8 @@ export const AuthLanding: React.FC<{
         Lewati ke konten utama
       </a>
 
-      {/* 1. Simple Responsive Navbar (solid ground, exact page margins, no hairline) */}
-      <header className="sticky top-0 z-30 bg-[#F5F7F4]">
+      {/* 1. Simple Responsive Navbar (clean ground with subtle hairline on scroll) */}
+      <header className="sticky top-0 z-30 bg-[#F4F7F4]/95 backdrop-blur-sm border-b border-[#DCE5E0]/70">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-6">
           <a href="#top" className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E765D]/40 rounded-md">
             <RukuninLogo variant="light" />
@@ -150,7 +158,7 @@ export const AuthLanding: React.FC<{
             <button
               type="button"
               onClick={() => openAuthModal('login')}
-              className="hidden sm:inline-flex min-h-[44px] items-center justify-center px-5 py-2 text-sm font-semibold text-white bg-[#173C35] rounded-lg hover:bg-[#1f4f46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E765D]/40 transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex rukunin-btn-primary min-h-[42px] px-5 py-2 text-sm whitespace-nowrap"
             >
               Masuk Aplikasi
             </button>
@@ -199,41 +207,43 @@ export const AuthLanding: React.FC<{
       </header>
 
       <main id="main-content" className="flex-1">
-        {/* 2. Hero Section: Centered Masthead over Neighborhood Background */}
+        {/* 2. Hero Section: Rich Editorial Masthead over Neighborhood Background + Botanical Corak */}
         <section
           id="top"
           className="relative scroll-mt-20 overflow-hidden bg-[#173C35] text-white"
         >
           <img
             src="/assets/hero-neighborhood.jpg"
-            alt="Suasana lingkungan perumahan warga"
-            className="absolute inset-0 h-full w-full object-cover object-center"
+            alt="Suasana lingkungan perumahan warga yang asri"
+            className="absolute inset-0 h-full w-full object-cover object-center scale-[1.01]"
           />
           <div
-            className="absolute inset-0 bg-[#173C35]/75"
+            className="absolute inset-0 bg-gradient-to-b from-[#13332C]/82 via-[#173C35]/78 to-[#122E28]/88"
             aria-hidden="true"
           />
 
-          <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 py-20 sm:py-28 lg:py-32 text-center flex flex-col items-center space-y-6">
+          {/* Premium Botanical Line Art Framing Overlay */}
+          <HeroLandingBotanical />
+
+          <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 py-16 sm:py-24 lg:py-28 text-center flex flex-col items-center space-y-5 sm:space-y-6">
             <WordRevealTitle
               as="h1"
               immediate
-              text="Urusan lingkungan, lebih tertata dan transparan."
-              className="text-[clamp(2rem,4.8vw,3.75rem)] font-bold tracking-[-0.025em] text-white leading-[1.1]"
+              text="Lingkungan lebih rukun, kas transparan, dan warga selalu siaga."
+              className="text-[clamp(1.9rem,4.6vw,3.6rem)] font-bold tracking-[-0.025em] text-white leading-[1.12] max-w-3xl"
             />
 
             <motion.p
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.48, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="text-base sm:text-lg text-white/90 max-w-[54ch] leading-relaxed"
+              transition={{ duration: 0.48, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="text-sm sm:text-lg text-white/90 max-w-[56ch] leading-relaxed"
             >
-              Kelola data warga, tagihan iuran, pembayaran, dan laporan keuangan lingkungan dalam
-              satu sistem yang mudah digunakan pengurus maupun warga.
+              Catat iuran dan buku kas RT secara terbuka, petakan rumah warga, atur jadwal ronda, hingga koordinasi darurat lewat Walkie-Talkie &amp; SOS dalam satu aplikasi.
             </motion.p>
 
             {initialInviteCode && (
-              <div className="rounded-lg bg-white/95 px-4 py-3 text-sm text-[#173C35]">
+              <div className="rounded-xl bg-white/95 px-4 py-3 text-sm text-[#173C35] shadow-sm">
                 Kode undangan terdeteksi:{' '}
                 <span className="font-semibold tabular-nums">{initialInviteCode}</span>. Masuk atau
                 daftar akun untuk bergabung ke lingkungan Anda.
@@ -241,26 +251,39 @@ export const AuthLanding: React.FC<{
             )}
 
             {authError && (
-              <div className="rounded-lg bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]">
+              <div className="rounded-xl bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]">
                 {authError}
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-2.5 sm:gap-3 pt-1 w-full sm:w-auto max-w-xs sm:max-w-none">
               <button
                 type="button"
                 onClick={() => openAuthModal('register')}
-                className="min-h-[46px] px-6 py-3 rounded-lg bg-white hover:bg-[#F5F7F4] text-[#173C35] text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 transition-colors whitespace-nowrap"
+                className="min-h-[46px] px-6 py-3 rounded-xl bg-white hover:bg-[#ECF5F0] text-[#173C35] text-sm font-bold shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 transition-colors text-center"
               >
                 Mulai Kelola RT
               </button>
               <button
                 type="button"
                 onClick={() => (onOpenAuthPage ? onOpenAuthPage('login') : setDemoModalOpen(true))}
-                className="min-h-[46px] px-6 py-3 rounded-lg border border-white/40 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 transition-colors whitespace-nowrap"
+                className="min-h-[46px] px-6 py-3 rounded-xl border border-white/40 bg-white/12 hover:bg-white/22 text-white text-sm font-semibold backdrop-blur-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 transition-colors text-center"
               >
-                Lihat Demo
+                Masuk / Coba Demo
               </button>
+            </div>
+
+            {/* Clean Capability Pills Strip */}
+            <div className="pt-3 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 text-[11px] sm:text-xs font-medium text-white/90">
+              {['Kas & Iuran Transparan', 'Walkie-Talkie & SOS', 'Jadwal Piket Ronda', 'Peta Rumah Warga'].map((label) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/18 bg-white/10 px-3 py-1 backdrop-blur-xs"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#6EE7B7] shrink-0" />
+                  <span>{label}</span>
+                </span>
+              ))}
             </div>
           </div>
         </section>
@@ -268,7 +291,10 @@ export const AuthLanding: React.FC<{
         {/* 3. Kabar & Kegiatan Warga */}
         <CommunityNewsSection onOpenNews={onOpenNews} />
 
-        {/* 4. Rukunin Siaga, Keamanan, FAQ & Footer */}
+        {/* 4. Unduh Aplikasi Android RuangRT */}
+        <AndroidAppSection app={androidApp} />
+
+        {/* 5. RuangRT Siaga, Keamanan, FAQ & Footer */}
         <TrustAndFaqSections
           onOpenAuth={(mode) => openAuthModal(mode)}
           onOpenDemo={() => setDemoModalOpen(true)}
@@ -278,7 +304,7 @@ export const AuthLanding: React.FC<{
       {/* Auth Modal (Email & Password) */}
       <Modal
         open={emailModalOpen}
-        title={emailMode === 'login' ? 'Masuk Aplikasi Rukunin' : 'Daftar Akun Pengurus / Warga'}
+        title={emailMode === 'login' ? 'Masuk Aplikasi RuangRT' : 'Daftar Akun Pengurus / Warga'}
         subtitle="Gunakan akun email untuk mulai mengelola atau mengakses portal RT."
         onClose={() => setEmailModalOpen(false)}
       >
@@ -343,7 +369,7 @@ export const AuthLanding: React.FC<{
               {emailBusy
                 ? 'Memproses...'
                 : emailMode === 'login'
-                  ? 'Masuk ke Rukunin'
+                  ? 'Masuk ke RuangRT'
                   : 'Buat Akun'}
             </button>
           </form>
@@ -367,7 +393,7 @@ export const AuthLanding: React.FC<{
       {/* Demo Role Chooser Modal */}
       <Modal
         open={demoModalOpen}
-        title="Pilih Sesi Demo Rukunin"
+        title="Pilih Sesi Demo RuangRT"
         subtitle="Coba langsung aplikasi menggunakan lingkungan simulasi RT 05 / RW 03 Taman Harmoni."
         onClose={() => setDemoModalOpen(false)}
         maxWidth="max-w-lg"
@@ -423,6 +449,9 @@ export const AuthLanding: React.FC<{
           </div>
         </div>
       </Modal>
+
+      {/* Customizable Android Install Promo Popup (configured by Super Admin) */}
+      <AndroidInstallPopup app={androidApp} />
       </div>
     </MotionConfig>
   );

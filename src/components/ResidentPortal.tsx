@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -9,6 +10,7 @@ import {
   CreditCard,
   Download,
   FileBarChart2,
+  FileText,
   Home,
   ImagePlus,
   LogOut,
@@ -16,6 +18,10 @@ import {
   Megaphone,
   Menu,
   MessageSquare,
+  MessageSquareWarning,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   QrCode,
   Radio,
   Receipt,
@@ -24,7 +30,9 @@ import {
   Siren,
   SlidersHorizontal,
   User,
+  UserCheck,
   Users,
+  Vote,
   X,
 } from 'lucide-react';
 import { apiJson, logOut } from '../lib/firebase.ts';
@@ -33,12 +41,39 @@ import { uploadImageAndGetUrl } from '../lib/image.ts';
 import { RukuninLogo } from './RukuninLogo.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 import { ReportsView } from './ReportsView.tsx';
+import { LettersView } from './LettersView.tsx';
+import { ResidentReportsView } from './ResidentReportsView.tsx';
+import { GuestBookView } from './GuestBookView.tsx';
+import { PollsView } from './PollsView.tsx';
+import { InventoryView } from './InventoryView.tsx';
+import { NotificationBell } from './NotificationBell.tsx';
+import { QuickActionFab } from './QuickActionFab.tsx';
 import { SiagaWorkspace } from './siaga/SiagaWorkspace.tsx';
-import { GlobalSiagaFloatingBar } from './siaga/GlobalSiagaFloatingBar.tsx';
 import type { SiagaSubTab } from './siaga/types.ts';
+import { getClientSosWindowStatus } from './siaga/types.ts';
+import type { RondaScheduleResponse } from './siaga/RondaPanel.tsx';
 import { useGlobalSiagaAudio } from '../hooks/useGlobalSiagaAudio.ts';
 import { ResidentPortalSkeleton } from './Skeletons.tsx';
-import { ConfirmDialog, EmptyState, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
+import {
+  AnimatedMoneyDisplay,
+  ConfirmDialog,
+  EmptyState,
+  FloatingToast,
+  GreenBotanicalBackdrop,
+  Modal,
+  MoneyDisplay,
+  StatusLabel,
+} from './UIPrimitives.tsx';
+import { SignaturePadCard } from './SignatureManager.tsx';
+
+function getResidentGreetingId(): string {
+  const h = new Date().getHours();
+  if (h < 11) return 'Selamat Pagi';
+  if (h < 15) return 'Selamat Siang';
+  if (h < 18) return 'Selamat Sore';
+  return 'Selamat Malam';
+}
+import { HouseLocationPicker, type LatLngPoint } from './HouseLocationPicker.tsx';
 
 interface ResidentPortalData {
   resident: {
@@ -49,6 +84,9 @@ interface ResidentPortalData {
     relationship: string | null;
     houseCode: string;
     addressDetail: string | null;
+    latitude?: string | null;
+    longitude?: string | null;
+    locationUpdatedAt?: string | null;
   } | null;
   householdMembers?: Array<{
     id: string;
@@ -114,20 +152,34 @@ const RESIDENT_SIAGA_SUBMENU: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'overview', label: 'Ringkasan Siaga', icon: ShieldCheck },
-  { id: 'ptt', label: 'Walkie-Talkie (PTT)', icon: Radio },
-  { id: 'sos', label: 'SOS Darurat', icon: Siren },
+  { id: 'ronda', label: 'Jadwal Ronda', icon: CalendarClock },
   { id: 'chat', label: 'Chat & Status Warga', icon: MessageSquare },
-  { id: 'map', label: 'Peta & Lokasi', icon: MapPin },
-  { id: 'governance', label: 'Perangkat Saya', icon: SlidersHorizontal },
+  { id: 'map', label: 'Peta & Radar Siaga', icon: MapPin },
 ];
 
-const RESIDENT_SIAGA_SUBTABS = new Set<SiagaSubTab>(['overview', 'ptt', 'sos', 'chat', 'map', 'governance']);
+const RESIDENT_SIAGA_SUBTABS = new Set<SiagaSubTab>(['overview', 'ptt', 'sos', 'ronda', 'chat', 'map']);
 
-type ResidentTab = 'home' | 'siaga' | 'bills' | 'reports' | 'notices' | 'profile';
+type ResidentTab =
+  | 'home'
+  | 'siaga'
+  | 'letters'
+  | 'complaints'
+  | 'guests'
+  | 'polls'
+  | 'inventory'
+  | 'bills'
+  | 'reports'
+  | 'notices'
+  | 'profile';
 
 const RESIDENT_TAB_TO_SEGMENT: Record<ResidentTab, string> = {
   home: 'beranda',
   siaga: 'siaga',
+  letters: 'surat',
+  complaints: 'pengaduan',
+  guests: 'buku-tamu',
+  polls: 'musyawarah',
+  inventory: 'inventaris',
   bills: 'tagihan',
   reports: 'laporan',
   notices: 'pengumuman',
@@ -144,6 +196,11 @@ function parseResidentRoute(pathname: string): { tab: ResidentTab; siagaSubTab: 
     return { tab: 'home', siagaSubTab: 'overview', isCanonical: rest === 'beranda' };
   }
   const [segment, sub] = rest.split('/');
+  if (segment === 'surat') return { tab: 'letters', siagaSubTab: 'overview', isCanonical: true };
+  if (segment === 'pengaduan') return { tab: 'complaints', siagaSubTab: 'overview', isCanonical: true };
+  if (segment === 'buku-tamu') return { tab: 'guests', siagaSubTab: 'overview', isCanonical: true };
+  if (segment === 'musyawarah') return { tab: 'polls', siagaSubTab: 'overview', isCanonical: true };
+  if (segment === 'inventaris') return { tab: 'inventory', siagaSubTab: 'overview', isCanonical: true };
   if (segment === 'tagihan') return { tab: 'bills', siagaSubTab: 'overview', isCanonical: true };
   if (segment === 'laporan') return { tab: 'reports', siagaSubTab: 'overview', isCanonical: true };
   if (segment === 'pengumuman') return { tab: 'notices', siagaSubTab: 'overview', isCanonical: true };
@@ -165,10 +222,11 @@ function buildResidentPath(tab: ResidentTab, siagaSubTab: SiagaSubTab = 'overvie
 export const ResidentPortal: React.FC<{
   tenantId: string;
   tenantName: string;
+  userId?: string;
   userEmail: string;
   userRole: string;
   onExitPreview?: () => void;
-}> = ({ tenantId, tenantName, userEmail, userRole, onExitPreview }) => {
+}> = ({ tenantId, tenantName, userId = '', userEmail, userRole, onExitPreview }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const parsedRoute = useMemo(() => parseResidentRoute(location.pathname), [location.pathname]);
@@ -189,6 +247,9 @@ export const ResidentPortal: React.FC<{
   const globalSiaga = useGlobalSiagaAudio(tenantId);
   const [billsSubTab, setBillsSubTab] = useState<'invoices' | 'history'>('invoices');
   const [data, setData] = useState<ResidentPortalData | null>(null);
+  const [rondaSummary, setRondaSummary] = useState<RondaScheduleResponse | null>(null);
+  const [siagaChannelLocked, setSiagaChannelLocked] = useState<boolean>(true);
+  const [sosWindow, setSosWindow] = useState(() => getClientSosWindowStatus());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -212,6 +273,9 @@ export const ResidentPortal: React.FC<{
   const [profilePhone, setProfilePhone] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [houseLocationDraft, setHouseLocationDraft] = useState<LatLngPoint | null>(null);
+  const [savingHouseLoc, setSavingHouseLoc] = useState(false);
+  const [houseLocFeedback, setHouseLocFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const loadPortal = useCallback(() => {
     setLoading(true);
@@ -221,14 +285,36 @@ export const ResidentPortal: React.FC<{
         if (res.resident) {
           setProfileName(res.resident.fullName || '');
           setProfilePhone(res.resident.phone || '');
+          const lat = res.resident.latitude ? Number(res.resident.latitude) : NaN;
+          const lng = res.resident.longitude ? Number(res.resident.longitude) : NaN;
+          setHouseLocationDraft(
+            Number.isFinite(lat) && Number.isFinite(lng)
+              ? { latitude: lat, longitude: lng }
+              : null,
+          );
         }
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Gagal memuat portal warga.'))
       .finally(() => setLoading(false));
+
+    apiJson<RondaScheduleResponse>('/api/v1/ronda/schedule')
+      .then((res) => setRondaSummary(res))
+      .catch(() => {});
+
+    apiJson<{ groups?: Array<{ channels?: Array<{ pttAdminOnly?: boolean }> }> }>('/api/v1/siaga/bootstrap')
+      .then((res) => {
+        const ch = res.groups?.[0]?.channels?.[0];
+        setSiagaChannelLocked(ch ? ch.pttAdminOnly !== false : true);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     loadPortal();
+    const timer = window.setInterval(() => {
+      setSosWindow(getClientSosWindowStatus());
+    }, 30_000);
+    return () => window.clearInterval(timer);
   }, [loadPortal]);
 
   const pendingInvoiceIds = useMemo(() => {
@@ -394,6 +480,35 @@ export const ResidentPortal: React.FC<{
     }
   };
 
+  const handleSaveHouseLocation = async () => {
+    if (savingHouseLoc) return;
+    setSavingHouseLoc(true);
+    setHouseLocFeedback(null);
+    try {
+      await apiJson('/api/v1/resident/house-location', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          latitude: houseLocationDraft?.latitude ?? null,
+          longitude: houseLocationDraft?.longitude ?? null,
+        }),
+      });
+      setHouseLocFeedback({
+        kind: 'ok',
+        text: houseLocationDraft
+          ? 'Titik lokasi rumah Anda berhasil disimpan agar mudah ditemukan pengurus RT.'
+          : 'Pin lokasi rumah dihapus.',
+      });
+      loadPortal();
+    } catch (err) {
+      setHouseLocFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Gagal menyimpan titik lokasi rumah.',
+      });
+    } finally {
+      setSavingHouseLoc(false);
+    }
+  };
+
   const currentTabLabel = (() => {
     switch (tab) {
       case 'home':
@@ -404,10 +519,20 @@ export const ResidentPortal: React.FC<{
         return 'Laporan Kas RT';
       case 'notices':
         return 'Pengumuman RT';
+      case 'letters':
+        return 'Surat Pengantar RT';
+      case 'complaints':
+        return 'Lapor Warga';
+      case 'guests':
+        return 'Buku Tamu 1×24 Jam';
+      case 'polls':
+        return 'Musyawarah & Voting';
+      case 'inventory':
+        return 'Inventaris Aset RT';
       case 'profile':
         return 'Profil Akun';
       case 'siaga':
-        return RESIDENT_SIAGA_SUBMENU.find((s) => s.id === siagaSubTab)?.label ?? 'Rukunin Siaga';
+        return RESIDENT_SIAGA_SUBMENU.find((s) => s.id === siagaSubTab)?.label ?? 'RuangRT Siaga';
     }
   })();
 
@@ -434,36 +559,88 @@ export const ResidentPortal: React.FC<{
       { id: 'home', label: 'Beranda', icon: Home },
       { id: 'bills', label: 'Tagihan & Riwayat', icon: Receipt, badge: unpaidInvoices.length },
       { id: 'reports', label: 'Laporan Kas RT', icon: FileBarChart2 },
+      { id: 'letters', label: 'Surat Pengantar', icon: FileText },
+      { id: 'complaints', label: 'Lapor Warga', icon: MessageSquareWarning },
+      { id: 'guests', label: 'Buku Tamu 1×24 Jam', icon: UserCheck },
+      { id: 'polls', label: 'Musyawarah & Voting', icon: Vote },
+      { id: 'inventory', label: 'Inventaris Aset RT', icon: Package },
       { id: 'notices', label: 'Pengumuman', icon: Megaphone },
       { id: 'profile', label: 'Profil Akun', icon: User },
     ];
 
-    return (
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {primaryItems.slice(0, 1).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => navigateResidentTab(item.id, undefined, isMobile)}
-              className={`w-full ${isMobile ? 'min-h-[44px]' : ''} flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                active ? 'bg-[#2E765D] text-white shadow-xs' : 'text-white/80 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <span className="inline-flex items-center gap-3">
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </span>
-            </button>
-          );
-        })}
+    const renderResidentLink = (item: (typeof primaryItems)[number]) => {
+      const Icon = item.icon;
+      const active = tab === item.id;
+      return (
+        <button
+          key={item.id}
+          type="button"
+          title={item.label}
+          onClick={() => navigateResidentTab(item.id, undefined, isMobile)}
+          className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium border transition-colors whitespace-nowrap ${
+            active
+              ? 'rukunin-nav-active font-semibold'
+              : 'border-transparent text-white/75 hover:bg-white/[0.07] hover:text-white'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2.5 min-w-0">
+            <Icon className="w-[17px] h-[17px] shrink-0 opacity-90" />
+            <span className="truncate">{item.label}</span>
+          </span>
+          {typeof item.badge === 'number' && item.badge > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-[#B45309] text-white text-[10px] font-bold tabular-nums">
+              {item.badge}
+            </span>
+          )}
+        </button>
+      );
+    };
 
-        {/* Rukunin Siaga Collapsible Submenu */}
-        <div>
+    const renderCategoryLabel = (label: string) => (
+      <p className="sidebar-cat-label px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[#5B7B71] select-none">
+        {label}
+      </p>
+    );
+
+    return (
+      <nav className="flex-1 px-3 py-2 space-y-2.5 overflow-y-auto">
+        {/* Kategori: Utama & Siaga (Prioritas Teratas) */}
+        <div className="space-y-0.5">
+          {renderCategoryLabel('Utama & Siaga')}
+          {primaryItems.slice(0, 1).map(renderResidentLink)}
+
+          {/* Direct Quick Links: Walkie-Talkie & SOS right at top */}
           <button
             type="button"
+            title="Walkie-Talkie (PTT)"
+            onClick={() => navigateResidentTab('siaga', 'ptt', isMobile)}
+            className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold border transition-colors whitespace-nowrap ${
+              tab === 'siaga' && siagaSubTab === 'ptt'
+                ? 'rukunin-nav-active'
+                : 'border-transparent text-white/80 hover:bg-white/[0.07] hover:text-white'
+            }`}
+          >
+            <Radio className="w-[17px] h-[17px] shrink-0 text-[#2E765D]" />
+            <span className="truncate">Walkie-Talkie (PTT)</span>
+          </button>
+
+          <button
+            type="button"
+            title="SOS Darurat"
+            onClick={() => navigateResidentTab('siaga', 'sos', isMobile)}
+            className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold border transition-colors whitespace-nowrap ${
+              tab === 'siaga' && siagaSubTab === 'sos'
+                ? 'rukunin-nav-active'
+                : 'border-transparent text-white/80 hover:bg-white/[0.07] hover:text-white'
+            }`}
+          >
+            <Siren className="w-[17px] h-[17px] shrink-0 text-[#DC2626]" />
+            <span className="truncate">SOS Darurat</span>
+          </button>
+
+          <button
+            type="button"
+            title="RuangRT Siaga"
             aria-expanded={siagaMenuOpen}
             onClick={() => {
               const nextOpen = !siagaMenuOpen;
@@ -472,23 +649,25 @@ export const ResidentPortal: React.FC<{
                 navigateResidentTab('siaga');
               }
             }}
-            className={`w-full ${isMobile ? 'min-h-[44px]' : ''} flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-              tab === 'siaga' ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'
+            className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium border transition-colors whitespace-nowrap ${
+              tab === 'siaga' && siagaSubTab !== 'ptt' && siagaSubTab !== 'sos'
+                ? 'rukunin-nav-active font-semibold'
+                : 'border-transparent text-white/75 hover:bg-white/[0.07] hover:text-white'
             }`}
           >
-            <span className="inline-flex items-center gap-3">
-              <Radio className="w-4 h-4 shrink-0" />
-              <span>Rukunin Siaga</span>
+            <span className="inline-flex items-center gap-2.5">
+              <ShieldCheck className="w-[17px] h-[17px] shrink-0 opacity-90" />
+              <span>RuangRT Siaga</span>
             </span>
             <ChevronDown
-              className={`w-4 h-4 shrink-0 text-white/70 transition-transform duration-150 ${
+              className={`w-3.5 h-3.5 shrink-0 text-current opacity-60 transition-transform duration-200 ${
                 siagaMenuOpen ? 'rotate-180' : ''
               }`}
             />
           </button>
 
           {siagaMenuOpen && (
-            <div className="mt-1 ml-5 pl-3 border-l border-white/15 space-y-1">
+            <div className="mt-1 ml-4 pl-3 border-l border-white/12 space-y-0.5">
               {RESIDENT_SIAGA_SUBMENU.map((sub) => {
                 const SubIcon = sub.icon;
                 const isSubActive = tab === 'siaga' && siagaSubTab === sub.id;
@@ -496,11 +675,12 @@ export const ResidentPortal: React.FC<{
                   <button
                     key={sub.id}
                     type="button"
+                    title={sub.label}
                     onClick={() => navigateResidentTab('siaga', sub.id, isMobile)}
-                    className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`w-full ${isMobile ? 'min-h-[38px]' : ''} flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                       isSubActive
-                        ? 'bg-[#2E765D] text-white'
-                        : 'text-white/75 hover:bg-white/10 hover:text-white'
+                        ? 'rukunin-subnav-active'
+                        : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
                     }`}
                   >
                     <SubIcon className="w-3.5 h-3.5 shrink-0" />
@@ -512,103 +692,126 @@ export const ResidentPortal: React.FC<{
           )}
         </div>
 
-        {primaryItems.slice(1).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => navigateResidentTab(item.id, undefined, isMobile)}
-              className={`w-full ${isMobile ? 'min-h-[44px]' : ''} flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                active ? 'bg-[#2E765D] text-white shadow-xs' : 'text-white/80 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <span className="inline-flex items-center gap-3">
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </span>
-              {typeof item.badge === 'number' && item.badge > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-bold tabular-nums">
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+        {/* Kategori: Layanan Warga */}
+        <div className="space-y-0.5">
+          {renderCategoryLabel('Layanan Warga')}
+          {primaryItems.slice(3, 8).map(renderResidentLink)}
+        </div>
+
+        {/* Kategori: Keuangan & Iuran */}
+        <div className="space-y-0.5">
+          {renderCategoryLabel('Keuangan & Iuran')}
+          {primaryItems.slice(1, 3).map(renderResidentLink)}
+        </div>
+
+        {/* Kategori: Informasi & Akun */}
+        <div className="space-y-0.5">
+          {renderCategoryLabel('Informasi & Akun')}
+          {primaryItems.slice(8).map(renderResidentLink)}
+        </div>
       </nav>
     );
   };
 
+  const residentInitials = (data?.resident?.fullName || 'WG')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+
   return (
     <div className="min-h-screen bg-[#F5F7F4] text-[#1F2937] flex pb-16 lg:pb-0">
-      {/* Desktop Sidebar (#173C35 Forest, matching Pengurus sidebar) */}
+      {/* Desktop Sidebar (Soft Pastel Eucalyptus Shell) */}
       <aside
-        className={`no-print hidden lg:flex lg:flex-col bg-[#173C35] text-white shrink-0 sticky top-0 h-screen transition-all duration-200 ${
-          sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'
+        className={`no-print hidden lg:flex lg:flex-col rukunin-sidebar-shell shrink-0 sticky top-0 h-screen overflow-x-hidden rukunin-sidebar-smooth ${
+          sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[264px]'
         }`}
       >
-        <div className={`h-16 flex items-center border-b border-white/10 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-5'}`}>
-          {!sidebarCollapsed && <RukuninLogo variant="dark" />}
+        <div className={`h-16 flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+          {!sidebarCollapsed && <RukuninLogo variant="light" />}
           <button
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
-            title={sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'}
-            aria-label={sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'}
-            className="p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+            title={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+            aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+            className="rukunin-sidebar-icon-btn p-2 rounded-xl border transition-colors"
           >
-            <Menu className="w-5 h-5" />
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
           </button>
         </div>
 
         {!sidebarCollapsed && (
-          <div className="px-4 py-4 border-b border-white/10 space-y-1.5">
-            <p className="text-[11px] font-medium text-white/60">
-              Portal Warga {data?.resident?.houseCode ? `· ${data.resident.houseCode}` : ''}
-            </p>
-            <p className="text-xs font-semibold text-white truncate">{tenantName}</p>
-            {onExitPreview && (
-              <button
-                type="button"
-                onClick={onExitPreview}
-                className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-medium text-white transition-colors"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Kembali ke Mode Pengurus</span>
-              </button>
-            )}
+          <div className="px-3 pb-2.5 space-y-2">
+            <div className="rukunin-sidebar-card rounded-xl px-3 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-lg bg-[#D5E8DE] border border-[#BFD9CC] flex items-center justify-center shrink-0 text-[#2E6654]">
+                  <Home className="w-4 h-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-[#23453C] truncate leading-snug">{tenantName}</p>
+                  <p className="text-[11px] text-[#4C7A6B] truncate">
+                    Portal Warga {data?.resident?.houseCode ? `· ${data.resident.houseCode}` : ''}
+                  </p>
+                </div>
+              </div>
+              {onExitPreview && (
+                <button
+                  type="button"
+                  onClick={onExitPreview}
+                  className="rukunin-sidebar-pill mt-2.5 w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Kembali ke Mode Pengurus</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
         <div
           className={
             sidebarCollapsed
-              ? 'flex-1 overflow-y-auto [&_button_svg+span]:hidden [&_button>span:not(:has(svg))]:hidden [&_svg.lucide-chevron-down]:hidden [&_button]:justify-center [&_div.ml-5]:ml-0 [&_div.ml-5]:pl-0 [&_div.ml-5]:border-l-0'
+              ? 'flex-1 overflow-y-auto [&_p.sidebar-cat-label]:hidden [&_button_svg+span]:hidden [&_button>span:not(:has(svg))]:hidden [&_svg.lucide-chevron-down]:hidden [&_button]:justify-center [&_div.ml-4]:ml-0 [&_div.ml-4]:pl-0 [&_div.ml-4]:border-l-0'
               : 'flex-1 overflow-y-auto'
           }
         >
           {renderResidentSidebarNav(false)}
         </div>
 
-        <div className="p-4 border-t border-white/10 space-y-3">
-          <div className="hidden" />
-          <div className={`flex pt-1 ${sidebarCollapsed ? 'flex-col items-center gap-2' : 'items-center justify-between gap-2'}`}>
+        <div className="rukunin-sidebar-footer p-3">
+          <div
+            className={`rukunin-sidebar-card rounded-xl ${
+              sidebarCollapsed
+                ? 'p-1.5 flex flex-col items-center gap-1.5'
+                : 'p-2 flex items-center justify-between gap-2'
+            }`}
+          >
             {!sidebarCollapsed && (
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-white truncate">
-                  {data?.resident?.fullName || 'Warga'}
-                </p>
-                <p className="text-[11px] text-white/60 truncate">{userEmail}</p>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-lg bg-[#4A8A73] border border-white/20 flex items-center justify-center text-[11px] font-bold text-white shrink-0 tracking-tight">
+                  {residentInitials}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#23453C] truncate leading-tight">
+                    {data?.resident?.fullName || 'Warga'}
+                  </p>
+                  <p className="text-[10px] text-[#5B7A70] truncate mt-0.5">{userEmail}</p>
+                </div>
               </div>
             )}
-            <div className={`flex items-center shrink-0 ${sidebarCollapsed ? 'flex-col gap-2' : 'gap-1'}`}>
-              <ThemeToggle />
+            <div className={`flex items-center shrink-0 ${sidebarCollapsed ? 'flex-col gap-1.5' : 'gap-1'}`}>
+              <ThemeToggle variant="sidebar" />
               <button
                 type="button"
                 onClick={() => setConfirmLogoutOpen(true)}
                 title="Keluar"
                 aria-label="Keluar dari akun"
-                className="p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10 shrink-0"
+                className="rukunin-sidebar-icon-btn p-2 rounded-xl border transition-colors shrink-0"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -619,54 +822,71 @@ export const ResidentPortal: React.FC<{
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="no-print lg:hidden fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-black/45" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative w-72 max-w-[82vw] bg-[#173C35] text-white flex flex-col h-full z-10">
-            <div className="h-14 px-4 flex items-center justify-between border-b border-white/10">
-              <RukuninLogo variant="dark" />
+        <div className="no-print lg:hidden fixed inset-0 z-[1050] flex">
+          <div className="fixed inset-0 bg-black/35 rukunin-modal-backdrop" onClick={() => setMobileMenuOpen(false)} />
+          <aside className="relative w-72 max-w-[84vw] rukunin-sidebar-shell flex flex-col h-[100dvh] z-10 rukunin-drawer-left">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-[#CFE0D7] shrink-0">
+              <RukuninLogo variant="light" />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Tutup menu"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-white"
+                className="rukunin-sidebar-icon-btn min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="px-4 py-3 border-b border-white/10 space-y-1.5">
-              <p className="text-xs font-semibold truncate">{tenantName}</p>
-              <p className="text-[11px] text-white/70">
-                Portal Warga {data?.resident?.houseCode ? `· ${data.resident.houseCode}` : ''}
-              </p>
-              {onExitPreview && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onExitPreview();
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Kembali ke Mode Pengurus</span>
-                </button>
-              )}
+            <div className="px-3 py-2.5 shrink-0">
+              <div className="rukunin-sidebar-card rounded-xl px-3 py-2.5 space-y-2">
+                <div>
+                  <p className="text-xs font-bold text-[#23453C] truncate">{tenantName}</p>
+                  <p className="text-[11px] text-[#4C7A6B]">
+                    Portal Warga {data?.resident?.houseCode ? `· ${data.resident.houseCode}` : ''}
+                  </p>
+                </div>
+                {onExitPreview && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onExitPreview();
+                    }}
+                    className="rukunin-sidebar-pill w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Kembali ke Mode Pengurus</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {renderResidentSidebarNav(true)}
 
-            <div className="p-4 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setConfirmLogoutOpen(true);
-                }}
-                className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-lg border border-white/20 text-xs font-medium text-white"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Keluar</span>
-              </button>
+            <div className="rukunin-sidebar-footer p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
+              <div className="rukunin-sidebar-card rounded-xl p-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-[#4A8A73] flex items-center justify-center text-[11px] font-bold text-white shrink-0">
+                    {residentInitials}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#23453C] truncate">
+                      {data?.resident?.fullName || 'Warga'}
+                    </p>
+                    <p className="text-[10px] text-[#5B7A70] truncate">{userEmail}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setConfirmLogoutOpen(true);
+                  }}
+                  aria-label="Keluar dari akun"
+                  className="rukunin-sidebar-icon-btn min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center shrink-0"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </aside>
         </div>
@@ -674,24 +894,37 @@ export const ResidentPortal: React.FC<{
 
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="no-print sticky top-0 z-20 h-14 lg:h-16 bg-white/95 backdrop-blur-sm border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+        <header className="no-print sticky top-0 z-20 h-14 lg:h-16 bg-white/95 backdrop-blur-sm border-b border-[#DCE5E0] shadow-[0_1px_2px_rgba(15,41,36,0.03)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Buka menu navigasi warga"
-              className="lg:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center rounded-lg text-[#173C35] hover:bg-[#F5F7F4]"
+              className="lg:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center rounded-xl text-[#173C35] hover:bg-[#F2F7F4]"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="hidden sm:inline text-[#64748B] truncate max-w-[220px]">{tenantName}</span>
               <span className="hidden sm:inline text-[#CBD5E1]">/</span>
-              <span className="font-semibold text-[#173C35] truncate">{currentTabLabel}</span>
+              <span className="font-bold tracking-tight text-[#173C35] truncate">{currentTabLabel}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell
+              onNavigate={(p) => {
+                const mapPath: Record<string, ResidentTab> = {
+                  '/surat': 'letters',
+                  '/pengaduan': 'complaints',
+                  '/buku-tamu': 'guests',
+                  '/musyawarah': 'polls',
+                  '/inventaris': 'inventory',
+                };
+                const targetTab = mapPath[p];
+                if (targetTab) navigateResidentTab(targetTab);
+              }}
+            />
             <div className="lg:hidden">
               <ThemeToggle />
             </div>
@@ -706,91 +939,215 @@ export const ResidentPortal: React.FC<{
             {error || 'Data portal warga tidak tersedia.'}
           </div>
         ) : (
-          <>
+          <div key={`${tab}:${tab === 'siaga' ? siagaSubTab : ''}`} className="rukunin-page-enter space-y-6">
             {tab === 'home' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-7 space-y-5">
-                  <div className="rounded-2xl bg-gradient-to-br from-[#173C35] to-[#1d4c43] text-white p-6">
-                    <p className="text-xs text-white/75">
-                      {tenantName} {data.resident ? `· ${data.resident.houseCode}` : ''}
-                    </p>
-                    <h1 className="mt-1 text-xl font-bold tracking-tight">
-                      {data.resident ? data.resident.fullName : 'Portal Warga'}
-                    </h1>
-                    <div className="mt-5 pt-4 border-t border-white/15 flex items-end justify-between gap-4">
-                      <div>
-                        <p className="text-xs text-white/75">Tagihan Rumah Tangga Belum Lunas</p>
-                        <div className="mt-1 text-2xl sm:text-3xl font-bold">
-                          <MoneyDisplay amount={totalUnpaid} />
+                  {/* Clean Green Welcome Card (Zero buttons inside, botanical tree pattern) */}
+                  <div className="rukunin-stagger-item rukunin-stagger-1 relative overflow-hidden rounded-2xl bg-[#173C35] bg-gradient-to-br from-[#173C35] via-[#1c4a41] to-[#235c51] text-white p-6 sm:p-7 border border-[#2E765D]/35">
+                    <GreenBotanicalBackdrop variant="hero" />
+                    <div className="relative z-10">
+                      <p className="text-xs font-semibold text-[#A7F3D0]">
+                        {tenantName} {data.resident ? `· ${data.resident.houseCode}` : ''}
+                      </p>
+                      <h1 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-white">
+                        {getResidentGreetingId()}, {data.resident ? data.resident.fullName : 'Warga'}
+                      </h1>
+                      <p className="mt-1 text-xs sm:text-sm text-white/85">
+                        Selamat datang di lingkungan hijau {tenantName}. Semua informasi iuran, ronda, dan keamanan warga ada di sini.
+                      </p>
+                      <div className="mt-5 pt-4 border-t border-white/15 flex flex-wrap items-end justify-between gap-4">
+                        <div>
+                          <p className="text-xs text-white/75">Tagihan Rumah Tangga Belum Lunas</p>
+                          <div className="mt-1 text-2xl sm:text-3xl font-bold text-white">
+                            <AnimatedMoneyDisplay amount={totalUnpaid} />
+                          </div>
                         </div>
+                        <span className="inline-flex items-center rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-[#A7F3D0]">
+                          {unpaidInvoices.length > 0 ? `${unpaidInvoices.length} Tagihan Aktif` : 'Semua Iuran Lunas'}
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBillsSubTab('invoices');
-                          navigateResidentTab('bills');
-                        }}
-                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2E765D] hover:bg-[#388d6f] transition-colors text-xs font-semibold text-white whitespace-nowrap"
-                      >
-                        Lihat {unpaidInvoices.length} Tagihan
-                      </button>
                     </div>
                   </div>
 
-                  {/* Integrated Rukunin Siaga Card */}
-                  <div className="rounded-2xl bg-[#173C35] text-white p-5 space-y-4">
+                  {/* Action Buttons Placed Cleanly Below the Green Welcome Card */}
+                  <div className="rukunin-stagger-item rukunin-stagger-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBillsSubTab('invoices');
+                        navigateResidentTab('bills');
+                      }}
+                      className="rukunin-btn-primary min-h-[46px] px-4 py-2.5 text-xs cursor-pointer"
+                    >
+                      <Receipt className="w-4 h-4" />
+                      <span>
+                        {unpaidInvoices.length > 0 ? `Lihat & Bayar ${unpaidInvoices.length} Tagihan` : 'Lihat Tagihan Iuran'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBillsSubTab('history');
+                        navigateResidentTab('bills');
+                      }}
+                      className="rukunin-btn-outline min-h-[46px] px-4 py-2.5 text-xs cursor-pointer"
+                    >
+                      <CreditCard className="w-4 h-4 text-[#2E765D]" />
+                      <span>Riwayat Pembayaran</span>
+                    </button>
+                  </div>
+
+                  {/* Menu Aksi Cepat Layanan Warga di Beranda */}
+                  <div className="rukunin-stagger-item rukunin-stagger-2 grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                    {[
+                      { label: 'Surat RT', icon: FileText, onClick: () => navigateResidentTab('letters') },
+                      { label: 'Lapor Warga', icon: MessageSquareWarning, onClick: () => navigateResidentTab('complaints') },
+                      { label: 'Lapor Tamu', icon: UserCheck, onClick: () => navigateResidentTab('guests') },
+                      { label: 'Piket Ronda', icon: CalendarClock, onClick: () => navigateResidentTab('siaga', 'ronda') },
+                      { label: 'Voting RT', icon: Vote, onClick: () => navigateResidentTab('polls') },
+                      { label: 'Pinjam Aset', icon: Package, onClick: () => navigateResidentTab('inventory') },
+                    ].map((qa) => {
+                      const Icon = qa.icon;
+                      return (
+                        <button
+                          key={qa.label}
+                          type="button"
+                          onClick={qa.onClick}
+                          className="rukunin-card-interactive rukunin-card-action rounded-2xl border bg-white p-3 text-center flex flex-col items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <span className="w-9 h-9 rounded-xl bg-[#D6F7E8] text-[#0E3B2E] flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4 text-[#2E7D5B]" />
+                          </span>
+                          <span className="text-[11px] font-bold text-[#0E3B2E] leading-tight">{qa.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Integrated RuangRT Siaga Card (Neutral surface so buttons stay below green welcome card) */}
+                  <div className="rukunin-stagger-item rukunin-stagger-3 rukunin-card-interactive rukunin-card-info rukunin-motif-siaga rounded-2xl border bg-white p-5 space-y-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-white/70">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#2E765D]">
                           Keamanan &amp; Tanggap Darurat
                         </p>
-                        <h2 className="mt-0.5 text-base font-bold text-white">
-                          Rukunin Siaga
+                        <h2 className="mt-0.5 text-base font-bold text-[#173C35]">
+                          RuangRT Siaga
                         </h2>
-                        <p className="mt-1 text-xs text-white/75">
+                        <p className="mt-1 text-xs text-[#64748B]">
                           Komunikasi cepat warga, laporan darurat SOS, dan chat grup lingkungan.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => navigateResidentTab('siaga', 'overview', false)}
-                        className="shrink-0 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors"
+                        className="shrink-0 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E7F2EC] text-xs font-semibold text-[#173C35] transition-colors cursor-pointer"
                       >
                         Buka Panel
                       </button>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <button
                         type="button"
                         onClick={() => navigateResidentTab('siaga', 'ptt', false)}
-                        className="min-h-[68px] rounded-xl bg-[#2E765D] hover:bg-[#388d6f] border border-white/15 p-3.5 text-left flex items-center gap-3 transition-colors cursor-pointer"
+                        className="group relative overflow-hidden min-h-[78px] rounded-2xl bg-gradient-to-br from-[#2E7D63] via-[#276B55] to-[#1F5644] hover:brightness-105 border border-[#5BA88E]/40 p-4 text-left flex items-center justify-between gap-3 transition-all shadow-sm cursor-pointer"
                       >
-                        <span className="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                          <Radio className="w-5 h-5 text-white" />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-sm font-bold text-white">Walkie-Talkie</span>
-                          <span className="block text-[11px] text-white/80 truncate">Bicara ke kanal RT</span>
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 120 80"
+                          className="pointer-events-none absolute right-0 bottom-0 h-20 w-28 opacity-20"
+                        >
+                          <circle cx="98" cy="40" r="18" fill="none" stroke="#FFFFFF" strokeWidth="1.5" />
+                          <circle cx="98" cy="40" r="32" fill="none" stroke="#FFFFFF" strokeWidth="1.2" strokeDasharray="4 4" />
+                        </svg>
+                        <span className="relative z-10 flex items-center gap-3 min-w-0">
+                          <span className="w-11 h-11 rounded-xl border border-white/25 bg-white/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                            <Radio className="w-5 h-5 text-white" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#D1FAE5]">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#6EE7B7]" />
+                              {siagaChannelLocked ? 'Mode Dengar' : 'Kanal Aktif'}
+                            </span>
+                            <span className="block text-sm font-bold text-white leading-tight mt-0.5">Walkie-Talkie</span>
+                            <span className="block text-[11px] text-white/85 truncate mt-0.5">
+                              {siagaChannelLocked ? 'Dengar siaran Pengurus RT' : 'Bicara langsung ke kanal RT'}
+                            </span>
+                          </span>
                         </span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => navigateResidentTab('siaga', 'sos', false)}
-                        className="min-h-[68px] rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] border border-white/15 p-3.5 text-left flex items-center gap-3 transition-colors cursor-pointer"
+                        onClick={() => navigateResidentTab('siaga', sosWindow.isOpen ? 'sos' : 'chat', false)}
+                        className={`group relative overflow-hidden min-h-[78px] rounded-2xl border p-4 text-left flex items-center justify-between gap-3 transition-all shadow-sm cursor-pointer ${
+                          sosWindow.isOpen
+                            ? 'bg-gradient-to-br from-[#D94B4B] via-[#C63D3D] to-[#A62E2E] hover:brightness-105 border-[#FCA5A5]/35'
+                            : 'bg-gradient-to-br from-[#475569] to-[#334155] hover:brightness-105 border-white/15'
+                        }`}
                       >
-                        <span className="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                          <Siren className="w-5 h-5 text-white" />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-sm font-bold text-white">SOS Darurat</span>
-                          <span className="block text-[11px] text-white/85 truncate">Sinyal &amp; lokasi</span>
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 120 80"
+                          className="pointer-events-none absolute right-0 bottom-0 h-20 w-28 opacity-20"
+                        >
+                          <circle cx="98" cy="40" r="20" fill="none" stroke="#FFFFFF" strokeWidth="1.6" />
+                          <circle cx="98" cy="40" r="36" fill="none" stroke="#FFFFFF" strokeWidth="1.2" strokeDasharray="3 4" />
+                        </svg>
+                        <span className="relative z-10 flex items-center gap-3 min-w-0">
+                          <span className="w-11 h-11 rounded-xl border border-white/25 bg-white/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                            <Siren className="w-5 h-5 text-white" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-white/90">
+                              <span className={`h-1.5 w-1.5 rounded-full ${sosWindow.isOpen ? 'bg-[#FECACA]' : 'bg-[#CBD5E1]'}`} />
+                              {sosWindow.isOpen ? '08:00–17:00 WIB' : 'Di Luar Jam SOS'}
+                            </span>
+                            <span className="block text-sm font-bold text-white leading-tight mt-0.5">
+                              {sosWindow.isOpen ? 'SOS Darurat' : 'Chat Siaga'}
+                            </span>
+                            <span className="block text-[11px] text-white/85 truncate mt-0.5">
+                              {sosWindow.isOpen ? 'Kirim peringatan darurat RT' : 'Koordinasi cepat lewat chat'}
+                            </span>
+                          </span>
                         </span>
                       </button>
                     </div>
                   </div>
 
+                  {/* Jadwal Piket Ronda Saya Card */}
+                  <button
+                    type="button"
+                    onClick={() => navigateResidentTab('siaga', 'ronda')}
+                    className="rukunin-stagger-item rukunin-stagger-4 rukunin-card-interactive rukunin-card-action rukunin-motif-community w-full text-left rounded-2xl border bg-white p-4 sm:p-5 flex items-center justify-between gap-4 cursor-pointer"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <span className="w-10 h-10 rounded-xl bg-[#E8F1EE] text-[#173C35] flex items-center justify-center shrink-0">
+                        <CalendarClock className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-[#173C35]">Jadwal Ronda Saya</span>
+                          {rondaSummary?.mySchedules.some((s) => s.isToday) && (
+                            <span className="rounded-full bg-[#2E765D] text-white px-2 py-0.5 text-[10px] font-bold">
+                              Piket Malam Ini
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-xs text-[#52605A] truncate">
+                          {rondaSummary
+                            ? rondaSummary.mySchedules.length > 0
+                              ? `${rondaSummary.mySchedules.map((s) => `${s.dayLabel} (${s.startTime}–${s.endTime})`).join(' · ')} · ${rondaSummary.mySchedules[0].postLocation}`
+                              : 'Belum terjadwal — ketuk untuk lihat jadwal lengkap 7 hari'
+                            : 'Memuat jadwal piket lingkungan...'}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-semibold text-[#2E765D] shrink-0">Lihat</span>
+                  </button>
+
                   {/* Quick Menu Buttons Warga */}
-                  <div>
+                  <div className="rukunin-stagger-item rukunin-stagger-5">
                     <p className="text-xs font-bold uppercase tracking-wider text-[#52605A] mb-2.5">
                       Menu Cepat Warga
                     </p>
@@ -838,10 +1195,10 @@ export const ResidentPortal: React.FC<{
                             key={item.id}
                             type="button"
                             onClick={item.onClick}
-                            className={`rounded-2xl border p-3.5 text-left transition-colors min-h-[96px] flex flex-col justify-between gap-2.5 cursor-pointer ${
+                            className={`rukunin-card-interactive rukunin-card-action rukunin-motif-grid rounded-2xl border p-3.5 text-left min-h-[96px] flex flex-col justify-between gap-2.5 cursor-pointer ${
                               item.badge > 0
-                                ? 'border-[#2E765D]/50 bg-white hover:border-[#173C35]'
-                                : 'border-[#E2E8F0] bg-white hover:border-[#2E765D]/50'
+                                ? 'border-[#2E765D]/50 bg-white'
+                                : 'bg-white'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2 w-full">
@@ -865,7 +1222,7 @@ export const ResidentPortal: React.FC<{
                   </div>
 
                   {/* Latest Notices Preview */}
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+                  <div className="rukunin-stagger-item rukunin-stagger-6 rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-5">
                     <div className="flex items-center justify-between mb-3">
                       <h2 className="text-sm font-semibold text-[#1F2937]">Pengumuman Terkini</h2>
                       <button
@@ -895,8 +1252,8 @@ export const ResidentPortal: React.FC<{
                 </div>
 
                 {/* Aggregate Public RT Finance */}
-                <div className="lg:col-span-5 space-y-4">
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+                <div className="lg:col-span-5 space-y-4 rukunin-stagger-item rukunin-stagger-3">
+                  <div className="rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <h2 className="text-sm font-semibold text-[#1F2937]">Transparansi Kas Lingkungan</h2>
@@ -916,7 +1273,7 @@ export const ResidentPortal: React.FC<{
                     <div className="mt-4 p-4 rounded-xl bg-[#F5F7F4]">
                       <p className="text-xs text-[#64748B]">Total Saldo Kas RT</p>
                       <div className="mt-1 text-2xl font-bold text-[#173C35]">
-                        <MoneyDisplay amount={data.aggregateFinance.totalBalance} />
+                        <AnimatedMoneyDisplay amount={data.aggregateFinance.totalBalance} />
                       </div>
                       <div className="mt-2 flex items-center justify-between text-xs text-[#475569]">
                         <span>Masuk: <MoneyDisplay amount={data.aggregateFinance.totalIncome} /></span>
@@ -941,7 +1298,7 @@ export const ResidentPortal: React.FC<{
               <SiagaWorkspace
                 subTab={siagaSubTab}
                 onSubTabChange={(nextSub) => navigateResidentTab('siaga', nextSub)}
-                role={userRole}
+                role="resident"
                 tenantId={tenantId}
                 sharedRealtime={globalSiaga.realtime}
               />
@@ -996,12 +1353,6 @@ export const ResidentPortal: React.FC<{
                   </div>
                 </div>
 
-                {notice && (
-                  <div className="rounded-xl border border-[#2E765D]/30 bg-[#ECFDF5] px-4 py-3 text-xs text-[#173C35]">
-                    {notice}
-                  </div>
-                )}
-
                 {billsSubTab === 'invoices' ? (
                   data.invoices.length === 0 ? (
                     <EmptyState
@@ -1022,7 +1373,7 @@ export const ResidentPortal: React.FC<{
                         return (
                           <div
                             key={inv.id}
-                            className="rounded-2xl border border-[#E2E8F0] bg-white p-4 hover:border-[#CBD5E1] transition-colors flex flex-col justify-between gap-3"
+                            className="rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-4 flex flex-col justify-between gap-3"
                           >
                             <div>
                               <div className="flex items-start justify-between gap-2">
@@ -1078,7 +1429,7 @@ export const ResidentPortal: React.FC<{
                 ) : (
                   <div className="space-y-3">
                     {data.payments.map((p) => (
-                      <div key={p.id} className="rounded-2xl border border-[#E2E8F0] bg-white p-4 flex items-start justify-between gap-3">
+                      <div key={p.id} className="rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-4 flex items-start justify-between gap-3">
                         <div className="min-w-0 space-y-1">
                           <p className="text-sm font-semibold text-[#173C35]">
                             <MoneyDisplay amount={p.amount} />
@@ -1118,7 +1469,7 @@ export const ResidentPortal: React.FC<{
               </div>
             )}
 
-            {tab === 'reports' && <ReportsView tenantName={tenantName} role={userRole} />}
+            {tab === 'reports' && <ReportsView tenantName={tenantName} role="resident" />}
 
             {tab === 'notices' && (
               <div className="space-y-4">
@@ -1128,7 +1479,7 @@ export const ResidentPortal: React.FC<{
                 ) : (
                   <div className="space-y-3">
                     {data.announcements.map((a) => (
-                      <article key={a.id} className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+                      <article key={a.id} className="rukunin-card-interactive rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-5">
                         <p className="text-xs font-medium text-[#2E765D]">
                           {a.category} · {formatDateTimeId(a.publishedAt)}
                         </p>
@@ -1228,6 +1579,54 @@ export const ResidentPortal: React.FC<{
                   </form>
                 </div>
 
+                {data.resident && (
+                  <div className="w-full rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+                      <div>
+                        <h2 className="text-base font-bold text-[#173C35]">Titik Lokasi Rumah Saya</h2>
+                        <p className="text-xs text-[#64748B]">
+                          Rumah <strong>{data.resident.houseCode}</strong> — Atur pin lokasi agar pengurus RT mudah menemukan rumah Anda saat kunjungan atau darurat.
+                        </p>
+                      </div>
+                    </div>
+
+                    {houseLocFeedback && (
+                      <div
+                        className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                          houseLocFeedback.kind === 'ok'
+                            ? 'border-[#2E765D]/30 bg-[#ECFDF5] text-[#173C35]'
+                            : 'border-[#DC2626]/30 bg-red-50 text-[#DC2626]'
+                        }`}
+                      >
+                        {houseLocFeedback.text}
+                      </div>
+                    )}
+
+                    <HouseLocationPicker
+                      latitude={houseLocationDraft?.latitude ?? null}
+                      longitude={houseLocationDraft?.longitude ?? null}
+                      onChange={setHouseLocationDraft}
+                      title={`Lokasi Rumah ${data.resident.houseCode}`}
+                      helperText="Klik peta atau geser pin ke lokasi tepat rumah Anda, lalu tekan Simpan Lokasi Rumah."
+                    />
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={savingHouseLoc}
+                        onClick={handleSaveHouseLocation}
+                        className="min-h-[42px] px-5 inline-flex items-center justify-center gap-2 rounded-xl bg-[#2E765D] hover:bg-[#245f4b] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                      >
+                        <MapPin className="w-4 h-4" />
+                        <span>{savingHouseLoc ? 'Menyimpan...' : 'Simpan Lokasi Rumah'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Digital Signature Pad for Resident */}
+                <SignaturePadCard />
+
                 {data.householdMembers && data.householdMembers.length > 0 && (
                   <div className="w-full rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3">
                     <div className="flex items-center gap-2">
@@ -1254,10 +1653,47 @@ export const ResidentPortal: React.FC<{
                 )}
               </div>
             )}
-          </>
+            {tab === 'letters' && (
+              <LettersView
+                role="resident"
+                currentUserId={userId}
+                defaultApplicantName={data.resident?.fullName}
+                defaultHouseCode={data.resident?.houseCode ?? null}
+              />
+            )}
+
+            {tab === 'complaints' && (
+              <ResidentReportsView role="resident" currentUserId={userId} />
+            )}
+
+            {tab === 'guests' && (
+              <GuestBookView
+                role="resident"
+                currentUserId={userId}
+                defaultHouseCode={data.resident?.houseCode ?? null}
+              />
+            )}
+
+            {tab === 'polls' && <PollsView role="resident" />}
+
+            {tab === 'inventory' && (
+              <InventoryView role="resident" defaultHouseCode={data.resident?.houseCode ?? null} />
+            )}
+          </div>
         )}
         </main>
       </div>
+
+      <FloatingToast message={notice} tone="success" onClose={() => setNotice(null)} />
+
+      {/* Floating Quick Action Button (Android-style speed dial above mobile bottom nav) */}
+      <QuickActionFab
+        bottomClassName="bottom-20 lg:bottom-6"
+        onNavigate={(target) => {
+          if (target === 'ronda') navigateResidentTab('siaga', 'ronda');
+          else navigateResidentTab(target);
+        }}
+      />
 
       {/* Mobile Fixed Bottom Navigation (64px height, >=44px touch targets, 5 tabs) */}
       <nav
@@ -1278,10 +1714,13 @@ export const ResidentPortal: React.FC<{
               key={item.id}
               type="button"
               onClick={() => navigateResidentTab(item.id as ResidentTab)}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 ${
-                active ? 'text-[#173C35] font-semibold' : 'text-[#64748B]'
+              className={`relative min-h-[44px] h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                active ? 'text-[#173C35] font-bold' : 'text-[#64748B]'
               }`}
             >
+              {active && (
+                <span aria-hidden="true" className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#2E765D]" />
+              )}
               <Icon className="w-5 h-5" />
               <span className="text-[10px] tracking-tight">{item.label}</span>
             </button>
@@ -1612,17 +2051,6 @@ export const ResidentPortal: React.FC<{
           })}
         </div>
       </nav>
-
-      <GlobalSiagaFloatingBar
-        receivingFrom={globalSiaga.receivingFrom}
-        activeSosBanner={globalSiaga.activeSosBanner}
-        audioUnlocked={globalSiaga.audioUnlocked}
-        audioMuted={globalSiaga.audioMuted}
-        onUnlockAudio={globalSiaga.unlockAudio}
-        onToggleMute={() => globalSiaga.setAudioMuted((m) => !m)}
-        onDismissSos={globalSiaga.dismissSosBanner}
-        onOpenSiagaSos={() => navigateResidentTab('siaga', 'sos', false)}
-      />
 
       <ConfirmDialog
         open={confirmLogoutOpen}

@@ -1,0 +1,72 @@
+name: ruangrt
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ruangrt-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ruangrt}
+      POSTGRES_USER: ${POSTGRES_USER:-ruangrt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di deploy/vps/.env.vps}
+      TZ: Asia/Jakarta
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=384MB
+      - -c
+      - max_connections=60
+    volumes:
+      - ruangrt_pgdata:/var/lib/postgresql/data
+    networks:
+      - ruangrt-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ruangrt} -d ${POSTGRES_DB:-ruangrt}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: ruangrt-app:latest
+    container_name: ruangrt-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      TZ: Asia/Jakarta
+      DISABLE_CLOUDFLARED: "true"
+      APP_URL: ${APP_URL:-https://ruangrt.walworks.my.id}
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET wajib diisi minimal 32 karakter acak}
+      SQL_HOST: postgres
+      SQL_PORT: "5432"
+      SQL_DB_NAME: ${POSTGRES_DB:-ruangrt}
+      SQL_USER: ${POSTGRES_USER:-ruangrt}
+      SQL_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di deploy/vps/.env.vps}
+      SQL_SSL: "false"
+      SUPER_ADMIN_EMAILS: ${SUPER_ADMIN_EMAILS:-}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+    ports:
+      # Hanya bind ke localhost VPS; trafik publik masuk lewat Nginx HTTPS
+      - "127.0.0.1:${APP_BIND_PORT:-3000}:3000"
+    volumes:
+      # Menyimpan /uploads (foto, TTD, berita, mockup), APK rilis Android, & .auth-secret
+      - ../../data:/app/data
+    networks:
+      - ruangrt-net
+
+volumes:
+  ruangrt_pgdata:
+    name: ruangrt_pgdata
+
+networks:
+  ruangrt-net:
+    name: ruangrt-net
+    driver: bridge

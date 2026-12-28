@@ -47,13 +47,40 @@ import { siagaRouter } from './siagaRoutes.ts';
 import { broadcastToSiagaTenant } from './siagaWs.ts';
 import { newsRouter } from './newsRoutes.ts';
 import { platformRouter } from './platformRoutes.ts';
+import { platformAndroidAppRouter, publicAndroidAppRouter } from './androidAppRoutes.ts';
+import { letterRouter, publicLetterVerifyRouter } from './letterRoutes.ts';
+import { residentReportRouter } from './reportRoutes.ts';
+import { guestRouter } from './guestRoutes.ts';
+import { pollRouter } from './pollRoutes.ts';
+import { inventoryRouter } from './inventoryRoutes.ts';
+import { backupRouter, notificationRouter, profileSignatureRouter } from './backupAndPushRoutes.ts';
+import { rondaRouter } from './rondaRoutes.ts';
 import { resolveAndNormalizeImageInput, uploadRouter } from './uploadRoutes.ts';
 import { initWaBotIfSessionExists, notifyAdminNewTenant } from './waBot.ts';
+import {
+  checkRateLimit,
+  clearMediaAuthCookie,
+  getClientIp,
+  resolvePublicBaseUrl,
+  setMediaAuthCookie,
+} from './security.ts';
 
 export const apiRouter = express.Router();
 apiRouter.use('/siaga', siagaRouter);
 apiRouter.use('/news', newsRouter);
+apiRouter.use('/platform/android-app', platformAndroidAppRouter);
 apiRouter.use('/platform', platformRouter);
+apiRouter.use('/public', publicAndroidAppRouter);
+apiRouter.use('/public', publicLetterVerifyRouter);
+apiRouter.use('/letters', letterRouter);
+apiRouter.use('/reports-ticket', residentReportRouter);
+apiRouter.use('/guests', guestRouter);
+apiRouter.use('/polls', pollRouter);
+apiRouter.use('/inventory', inventoryRouter);
+apiRouter.use('/backup', backupRouter);
+apiRouter.use('/notifications', notificationRouter);
+apiRouter.use('/profile', profileSignatureRouter);
+apiRouter.use('/ronda', rondaRouter);
 apiRouter.use('/uploads', uploadRouter);
 initWaBotIfSessionExists();
 
@@ -79,6 +106,31 @@ function escapeCsvCell(value: unknown): string {
   return sanitized;
 }
 
+function normalizeCoordinates(
+  rawLat: unknown,
+  rawLng: unknown,
+): { provided: boolean; latitude: string | null; longitude: string | null } {
+  const hasLat = rawLat !== undefined && rawLat !== null && String(rawLat).trim() !== '';
+  const hasLng = rawLng !== undefined && rawLng !== null && String(rawLng).trim() !== '';
+  if (!hasLat && !hasLng) {
+    const explicitlyCleared = rawLat === null && rawLng === null;
+    return { provided: explicitlyCleared, latitude: null, longitude: null };
+  }
+  if (!hasLat || !hasLng) {
+    throw new DomainError(400, 'INVALID_COORDINATES', 'Koordinat lintang dan bujur rumah harus diisi berpasangan.');
+  }
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    throw new DomainError(400, 'INVALID_COORDINATES', 'Titik koordinat lokasi rumah tidak valid.');
+  }
+  return {
+    provided: true,
+    latitude: lat.toFixed(7),
+    longitude: lng.toFixed(7),
+  };
+}
+
 apiRouter.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'rukunin-api', timestamp: new Date().toISOString() });
 });
@@ -86,6 +138,11 @@ apiRouter.get('/health', (_req, res) => {
 // Local PostgreSQL Authentication (Register, Login, Local Dev Demo)
 apiRouter.post('/auth/register', async (req, res) => {
   try {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`auth:register:${ip}`, 10, 60 * 60_000)) {
+      throw new DomainError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan pendaftaran. Coba lagi nanti.');
+    }
+
     const { email, password, fullName, phone } = req.body ?? {};
     const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
@@ -97,8 +154,8 @@ apiRouter.post('/auth/register', async (req, res) => {
     if (!cleanName || cleanName.length < 2) {
       throw new DomainError(400, 'INVALID_NAME', 'Nama lengkap minimal 2 karakter.');
     }
-    if (rawPassword.length < 6) {
-      throw new DomainError(400, 'WEAK_PASSWORD', 'Kata sandi minimal 6 karakter.');
+    if (rawPassword.length < 8) {
+      throw new DomainError(400, 'WEAK_PASSWORD', 'Kata sandi minimal 8 karakter.');
     }
 
     const existing = await db
@@ -132,6 +189,7 @@ apiRouter.post('/auth/register', async (req, res) => {
       });
 
     const token = signLocalToken(created);
+    setMediaAuthCookie(res, req, created.id);
     res.status(201).json({ token, user: created });
   } catch (error) {
     handleError(res, error, 'Gagal mendaftarkan akun lokal.');
@@ -143,6 +201,11 @@ apiRouter.post('/auth/login', async (req, res) => {
     const { email, password } = req.body ?? {};
     const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const rawPassword = typeof password === 'string' ? password : '';
+
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`auth:login:${ip}:${cleanEmail || 'anon'}`, 15, 15 * 60_000)) {
+      throw new DomainError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan masuk. Tunggu beberapa menit sebelum mencoba lagi.');
+    }
 
     if (!cleanEmail || !rawPassword) {
       throw new DomainError(400, 'MISSING_CREDENTIALS', 'Email dan kata sandi wajib diisi.');
@@ -163,6 +226,7 @@ apiRouter.post('/auth/login', async (req, res) => {
     }
 
     const token = signLocalToken(userRow);
+    setMediaAuthCookie(res, req, userRow.id);
     res.json({
       token,
       user: {
@@ -178,8 +242,17 @@ apiRouter.post('/auth/login', async (req, res) => {
   }
 });
 
+apiRouter.post('/auth/logout', (req, res) => {
+  clearMediaAuthCookie(res, req);
+  res.json({ ok: true });
+});
+
 apiRouter.post('/auth/demo-login', async (req, res) => {
   try {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`auth:demo:${ip}`, 30, 15 * 60_000)) {
+      throw new DomainError(429, 'RATE_LIMITED', 'Terlalu banyak permintaan mode demo.');
+    }
     if (process.env.NODE_ENV === 'production' && process.env.ALLOW_LOCAL_DEMO_AUTH !== 'true') {
       throw new DomainError(403, 'DEMO_DISABLED', 'Login demo lokal dinonaktifkan pada mode produksi.');
     }
@@ -190,6 +263,10 @@ apiRouter.post('/auth/demo-login', async (req, res) => {
         : req.body?.role === 'resident'
           ? 'resident'
           : 'rt_chair';
+
+    if (requestedRole === 'super_admin' && process.env.DISABLE_DEMO_SUPERADMIN === 'true') {
+      throw new DomainError(403, 'DEMO_SUPERADMIN_DISABLED', 'Login demo Super Admin dinonaktifkan.');
+    }
 
     if (requestedRole === 'super_admin') {
       const adminEmail = 'superadmin@rukunin.local';
@@ -206,7 +283,7 @@ apiRouter.post('/auth/demo-login', async (req, res) => {
             uid: 'local:demo-superadmin',
             email: adminEmail,
             passwordHash: hashPassword('rukunin-demo-123'),
-            fullName: 'Super Admin Rukunin',
+            fullName: 'Super Admin RuangRT',
             phone: null,
             isActive: true,
             isPlatformAdmin: true,
@@ -223,6 +300,7 @@ apiRouter.post('/auth/demo-login', async (req, res) => {
       }
 
       const token = signLocalToken(adminUser);
+      setMediaAuthCookie(res, req, adminUser.id);
       res.json({
         token,
         user: {
@@ -363,6 +441,7 @@ apiRouter.post('/auth/demo-login', async (req, res) => {
       }
 
       const token = signLocalToken(residentUser);
+      setMediaAuthCookie(res, req, residentUser.id);
       res.json({
         token,
         user: {
@@ -377,6 +456,7 @@ apiRouter.post('/auth/demo-login', async (req, res) => {
     }
 
     const token = signLocalToken(chairUser);
+    setMediaAuthCookie(res, req, chairUser.id);
     res.json({
       token,
       user: {
@@ -451,6 +531,8 @@ apiRouter.get('/auth/me', requireAuth, async (req: AuthRequest, res) => {
           isPrimaryPayer: residents.isPrimaryPayer,
           houseCode: households.houseCode,
           addressDetail: households.addressDetail,
+          latitude: households.latitude,
+          longitude: households.longitude,
         })
         .from(residents)
         .innerJoin(households, eq(residents.householdId, households.id))
@@ -470,6 +552,7 @@ apiRouter.get('/auth/me', requireAuth, async (req: AuthRequest, res) => {
       .innerJoin(tenants, eq(joinRequests.tenantId, tenants.id))
       .where(and(eq(joinRequests.userId, dbUser.id), eq(joinRequests.status, 'pending')));
 
+    setMediaAuthCookie(res, req, dbUser.id);
     res.json({
       user: dbUser,
       memberships: activeList,
@@ -599,9 +682,7 @@ apiRouter.post('/tenants', requireAuth, async (req: AuthRequest, res) => {
     });
 
     if (created.tenant.status === 'pending_review' && reviewToken) {
-      const host = req.get('host') ?? '127.0.0.1:3000';
-      const proto = req.get('x-forwarded-proto') ?? req.protocol ?? 'http';
-      const publicBaseUrl = process.env.PUBLIC_APP_URL || `${proto}://${host}`;
+      const publicBaseUrl = resolvePublicBaseUrl(req);
       void notifyAdminNewTenant({
         tenantName: created.tenant.name,
         tenantCode: created.tenant.tenantCode,
@@ -625,6 +706,12 @@ apiRouter.post('/tenants', requireAuth, async (req: AuthRequest, res) => {
 // Create isolated Demo Workspace for evaluation
 apiRouter.post('/tenants/demo', requireAuth, async (req: AuthRequest, res) => {
   try {
+    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_LOCAL_DEMO_AUTH !== 'true') {
+      throw new DomainError(403, 'DEMO_DISABLED', 'Pembuatan workspace demo dinonaktifkan pada mode produksi.');
+    }
+    if (!checkRateLimit(`tenants:demo:${req.dbUser!.id}`, 5, 60 * 60_000)) {
+      throw new DomainError(429, 'RATE_LIMITED', 'Batas pembuatan workspace demo tercapai. Coba lagi nanti.');
+    }
     const result = await createDemoWorkspaceForUser(req.dbUser!);
     res.status(201).json(result);
   } catch (error) {
@@ -767,6 +854,10 @@ apiRouter.patch(
 // Validate invitation token/code before joining
 apiRouter.post('/invitations/validate', requireAuth, async (req: AuthRequest, res) => {
   try {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`invite:validate:${req.dbUser!.id}:${ip}`, 20, 15 * 60_000)) {
+      throw new DomainError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan validasi kode. Coba beberapa menit lagi.');
+    }
     const { code } = req.body ?? {};
     if (!code || typeof code !== 'string') {
       throw new DomainError(400, 'INVALID_CODE', 'Kode atau token undangan wajib diisi.');
@@ -851,14 +942,19 @@ apiRouter.post('/invitations/validate', requireAuth, async (req: AuthRequest, re
 // Submit join request using validated invitation
 apiRouter.post('/join-requests', requireAuth, async (req: AuthRequest, res) => {
   try {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`join:submit:${req.dbUser!.id}:${ip}`, 15, 15 * 60_000)) {
+      throw new DomainError(429, 'RATE_LIMITED', 'Terlalu banyak pengiriman permintaan gabung. Tunggu sebentar.');
+    }
     const dbUser = req.dbUser!;
-    const { code, fullName, phone, requestedHouseCode, note } = req.body ?? {};
+    const { code, fullName, phone, requestedHouseCode, requestedAddressDetail, note, latitude, longitude } = req.body ?? {};
     if (!code || typeof code !== 'string') {
       throw new DomainError(400, 'INVALID_CODE', 'Kode undangan wajib diisi.');
     }
     if (!fullName || typeof fullName !== 'string' || fullName.trim().length < 2) {
       throw new DomainError(400, 'INVALID_NAME', 'Nama lengkap wajib diisi.');
     }
+    const coords = normalizeCoordinates(latitude, longitude);
 
     const clean = code.trim();
     const tokenHash = hashToken(clean);
@@ -887,6 +983,12 @@ apiRouter.post('/join-requests', requireAuth, async (req: AuthRequest, res) => {
         userId: dbUser.id,
         householdId: inv.householdId,
         requestedHouseCode: typeof requestedHouseCode === 'string' ? requestedHouseCode.trim() : null,
+        requestedAddressDetail:
+          typeof requestedAddressDetail === 'string' && requestedAddressDetail.trim()
+            ? requestedAddressDetail.trim().slice(0, 300)
+            : null,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
         fullName: fullName.trim(),
         phone: typeof phone === 'string' ? phone.trim() : null,
         note: typeof note === 'string' ? note.trim() : null,
@@ -1083,7 +1185,7 @@ apiRouter.get('/join-requests', requireAuth, requireTenantRole(['rt_chair', 'tre
 apiRouter.post('/join-requests/:id/approve', requireAuth, requireTenantRole(['rt_chair']), async (req: AuthRequest, res) => {
   try {
     const ctx = req.tenantContext!;
-    const { householdId, role } = req.body ?? {};
+    const { householdId, role, createHouseholdFromRequest } = req.body ?? {};
 
     const result = await db.transaction(async (tx) => {
       const [jr] = await tx
@@ -1099,13 +1201,52 @@ apiRouter.post('/join-requests/:id/approve', requireAuth, requireTenantRole(['rt
         ? role
         : inv?.assignedRole ?? 'resident';
 
-      const targetHouseholdId = householdId || jr.householdId || null;
+      let targetHouseholdId = householdId || jr.householdId || null;
+      if (createHouseholdFromRequest && jr.requestedHouseCode?.trim()) {
+        const cleanCode = jr.requestedHouseCode.trim();
+        const [existingByCode] = await tx
+          .select()
+          .from(households)
+          .where(and(eq(households.tenantId, ctx.tenantId), eq(households.houseCode, cleanCode)))
+          .limit(1);
+        if (existingByCode) {
+          targetHouseholdId = existingByCode.id;
+        } else {
+          const [createdHh] = await tx
+            .insert(households)
+            .values({
+              tenantId: ctx.tenantId,
+              houseCode: cleanCode,
+              addressDetail: jr.requestedAddressDetail ?? null,
+              occupancyStatus: 'occupied',
+              latitude: jr.latitude ?? null,
+              longitude: jr.longitude ?? null,
+              locationUpdatedAt: jr.latitude && jr.longitude ? new Date() : null,
+            })
+            .returning();
+          targetHouseholdId = createdHh.id;
+        }
+      }
+
       if (targetHouseholdId) {
         const [hh] = await tx
           .select()
           .from(households)
           .where(and(eq(households.id, targetHouseholdId), eq(households.tenantId, ctx.tenantId)));
         if (!hh) throw new DomainError(404, 'HOUSEHOLD_NOT_FOUND', 'Rumah tangga tidak valid.');
+
+        const hhUpdates: Partial<typeof households.$inferInsert> = {};
+        if (jr.latitude && jr.longitude && (!hh.latitude || !hh.longitude)) {
+          hhUpdates.latitude = jr.latitude;
+          hhUpdates.longitude = jr.longitude;
+          hhUpdates.locationUpdatedAt = new Date();
+        }
+        if (jr.requestedAddressDetail && !hh.addressDetail) {
+          hhUpdates.addressDetail = jr.requestedAddressDetail;
+        }
+        if (Object.keys(hhUpdates).length > 0) {
+          await tx.update(households).set(hhUpdates).where(eq(households.id, hh.id));
+        }
 
         await tx.insert(residents).values({
           tenantId: ctx.tenantId,
@@ -1276,6 +1417,8 @@ apiRouter.post(
         houseCode,
         addressDetail,
         occupancyStatus,
+        latitude,
+        longitude,
         primaryResidentName,
         primaryResidentPhone,
         primaryResidentNik,
@@ -1289,6 +1432,7 @@ apiRouter.post(
       if (!houseCode || typeof houseCode !== 'string' || houseCode.trim().length < 1) {
         throw new DomainError(400, 'INVALID_HOUSE_CODE', 'Nomor rumah/blok wajib diisi.');
       }
+      const coords = normalizeCoordinates(latitude, longitude);
       const cleanNik = normalize16DigitId(primaryResidentNik, 'NIK');
       const cleanNoKk = normalize16DigitId(primaryResidentNoKk, 'Nomor KK');
       const cleanBirthDate = normalizeBirthDate(primaryResidentBirthDate);
@@ -1304,6 +1448,9 @@ apiRouter.post(
             tenantId: ctx.tenantId,
             houseCode: houseCode.trim(),
             addressDetail: typeof addressDetail === 'string' ? addressDetail.trim() : null,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            locationUpdatedAt: coords.latitude && coords.longitude ? new Date() : null,
             occupancyStatus: ['occupied', 'vacant', 'inactive'].includes(occupancyStatus)
               ? occupancyStatus
               : 'occupied',
@@ -1369,11 +1516,17 @@ apiRouter.patch(
   async (req: AuthRequest, res) => {
     try {
       const ctx = req.tenantContext!;
-      const { houseCode, addressDetail, occupancyStatus } = req.body ?? {};
+      const { houseCode, addressDetail, occupancyStatus, latitude, longitude } = req.body ?? {};
+      const coords = normalizeCoordinates(latitude, longitude);
       const updates: Partial<typeof households.$inferInsert> = {};
       if (typeof houseCode === 'string' && houseCode.trim()) updates.houseCode = houseCode.trim();
       if (typeof addressDetail === 'string') updates.addressDetail = addressDetail.trim();
       if (['occupied', 'vacant', 'inactive'].includes(occupancyStatus)) updates.occupancyStatus = occupancyStatus;
+      if (coords.provided) {
+        updates.latitude = coords.latitude;
+        updates.longitude = coords.longitude;
+        updates.locationUpdatedAt = coords.latitude && coords.longitude ? new Date() : null;
+      }
 
       const [updated] = await db
         .update(households)
@@ -2553,6 +2706,9 @@ apiRouter.get(
           relationship: residents.relationship,
           houseCode: households.houseCode,
           addressDetail: households.addressDetail,
+          latitude: households.latitude,
+          longitude: households.longitude,
+          locationUpdatedAt: households.locationUpdatedAt,
         })
         .from(residents)
         .innerJoin(households, eq(residents.householdId, households.id))
@@ -2693,6 +2849,73 @@ apiRouter.patch(
       res.json({ user: updatedUser });
     } catch (error) {
       handleError(res, error, 'Gagal memperbarui profil warga.');
+    }
+  },
+);
+
+apiRouter.patch(
+  '/resident/house-location',
+  requireAuth,
+  requireTenantRole(['rt_chair', 'treasurer', 'staff', 'resident']),
+  async (req: AuthRequest, res) => {
+    try {
+      const ctx = req.tenantContext!;
+      const dbUser = req.dbUser!;
+      const { latitude, longitude } = req.body ?? {};
+      const coords = normalizeCoordinates(latitude, longitude);
+      if (!coords.provided) {
+        throw new DomainError(400, 'INVALID_COORDINATES', 'Kirim koordinat lokasi rumah atau null untuk menghapus pin.');
+      }
+
+      const [residentRow] = await db
+        .select({
+          id: residents.id,
+          householdId: residents.householdId,
+        })
+        .from(residents)
+        .where(and(eq(residents.tenantId, ctx.tenantId), eq(residents.userId, dbUser.id)))
+        .limit(1);
+
+      if (!residentRow) {
+        throw new DomainError(
+          400,
+          'RESIDENCE_NOT_LINKED',
+          'Akun Anda belum tertaut ke rumah tangga mana pun. Hubungi pengurus RT terlebih dahulu.',
+        );
+      }
+
+      const [updatedHouse] = await db
+        .update(households)
+        .set({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          locationUpdatedAt: coords.latitude && coords.longitude ? new Date() : null,
+        })
+        .where(and(eq(households.id, residentRow.householdId), eq(households.tenantId, ctx.tenantId)))
+        .returning({
+          id: households.id,
+          houseCode: households.houseCode,
+          latitude: households.latitude,
+          longitude: households.longitude,
+          locationUpdatedAt: households.locationUpdatedAt,
+        });
+
+      await writeAuditLog(db, {
+        tenantId: ctx.tenantId,
+        actor: dbUser,
+        action: 'household.location_updated_by_resident',
+        entityType: 'household',
+        entityId: residentRow.householdId,
+        afterData: {
+          houseCode: updatedHouse?.houseCode ?? null,
+          latitude: updatedHouse?.latitude ?? null,
+          longitude: updatedHouse?.longitude ?? null,
+        },
+      });
+
+      res.json({ household: updatedHouse });
+    } catch (error) {
+      handleError(res, error, 'Gagal menyimpan titik lokasi rumah.');
     }
   },
 );

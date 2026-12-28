@@ -1,14 +1,45 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, ShieldCheck, User, Wallet } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarClock,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Radio,
+  ShieldCheck,
+  User,
+  Wallet,
+} from 'lucide-react';
 import { loginLocalDemo, registerWithEmail, signInWithEmail } from '../lib/firebase.ts';
 import { RukuninLogo } from './RukuninLogo.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
+import { GreenBotanicalBackdrop } from './UIPrimitives.tsx';
 
 interface AuthPageProps {
   initialMode?: 'login' | 'register';
   initialInviteCode?: string | null;
   onNavigateHome: () => void;
 }
+
+const AUTH_HIGHLIGHTS = [
+  {
+    icon: Wallet,
+    title: 'Kas & Iuran Transparan',
+    desc: 'Pembukuan kas lingkungan rapi, verifikasi bukti bayar cepat.',
+  },
+  {
+    icon: Radio,
+    title: 'RuangRT Siaga Real-time',
+    desc: 'Walkie-Talkie PTT, SOS darurat, radar lokasi, & chat grup RT.',
+  },
+  {
+    icon: CalendarClock,
+    title: 'Jadwal Ronda & Peta Rumah',
+    desc: 'Pantau giliran piket malam dan titik lokasi rumah warga per RT.',
+  },
+];
 
 export const AuthPage: React.FC<AuthPageProps> = ({
   initialMode = 'login',
@@ -60,179 +91,250 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#F5F7F4] text-[#202925] flex flex-col justify-between px-4 py-3 sm:py-8">
-      <div className="max-w-md w-full mx-auto my-auto sm:my-0 flex flex-col">
-        <div className="flex items-center justify-between gap-2 mb-3 sm:mb-6">
-          <button
-            type="button"
-            onClick={onNavigateHome}
-            className="min-h-[40px] inline-flex items-center gap-2 text-sm font-semibold text-[#173C35] hover:text-[#2E765D] transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>Beranda</span>
-          </button>
-          <ThemeToggle />
-        </div>
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden bg-[#F2FAF6] dark:bg-[#071D16] text-[#202925] flex flex-col justify-between px-3.5 sm:px-6 py-2.5 sm:py-4 relative">
+      {/* Subtle full-page decorative rings */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden opacity-55 dark:opacity-25"
+      >
+        <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#D6F7E8]/60 blur-3xl" />
+        <div className="absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-[#5EBE97]/20 blur-3xl" />
+      </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-7 space-y-3.5 sm:space-y-5 shadow-xs">
-          <div className="flex items-center gap-3 min-w-0">
-            <RukuninLogo markOnly />
-            <div className="min-w-0 flex-1">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#173C35] leading-snug truncate">
-                {mode === 'login' ? 'Masuk ke Rukunin' : 'Daftar Akun Rukunin'}
-              </h1>
-              <p className="text-xs text-[#52605A] leading-tight truncate">
-                Portal Pengurus &amp; Warga RT/RW
-              </p>
+      {/* Top Navigation Row */}
+      <div className="relative z-10 w-full max-w-4xl mx-auto flex items-center justify-between gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onNavigateHome}
+          className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#DCE6E1] bg-white/90 hover:bg-white text-xs font-semibold text-[#173C35] transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+          <span>Beranda</span>
+        </button>
+        <ThemeToggle />
+      </div>
+
+      {/* Centered Zero-Scroll Auth Shell */}
+      <div className="relative z-10 w-full max-w-4xl mx-auto my-auto py-1.5">
+        <div className="rukunin-page-enter rounded-2xl border border-[#CFEBD9] bg-white overflow-hidden shadow-[0_14px_38px_-16px_rgba(7,29,22,0.2)] grid grid-cols-1 lg:grid-cols-12">
+          {/* Left Showcase Panel (Desktop Only) */}
+          <div className="hidden lg:flex lg:col-span-5 relative overflow-hidden bg-[#173C35] bg-gradient-to-br from-[#173C35] via-[#1f4f45] to-[#2a6558] text-white p-6 flex-col justify-between">
+            <GreenBotanicalBackdrop variant="auth" />
+            <div className="relative z-10 space-y-3">
+              <RukuninLogo variant="dark" />
+              <div className="space-y-1.5 pt-1">
+                <h2 className="text-xl font-bold tracking-tight leading-snug text-white">
+                  {mode === 'login'
+                    ? 'Kelola RT lebih rapi, cepat, dan transparan.'
+                    : 'Bergabung dan wujudkan lingkungan lebih siaga.'}
+                </h2>
+                <p className="text-xs text-white/80 leading-relaxed">
+                  Satu ruang kerja modern untuk pengurus RT, bendahara, dan seluruh warga.
+                </p>
+              </div>
+            </div>
+
+            <div className="relative z-10 space-y-2.5 pt-4">
+              {AUTH_HIGHLIGHTS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    className="flex items-start gap-2.5 rounded-xl border border-white/12 bg-white/[0.07] p-2.5 backdrop-blur-xs"
+                  >
+                    <span className="w-7 h-7 rounded-lg bg-white/14 flex items-center justify-center shrink-0 text-[#A7F3D0]">
+                      <Icon className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white leading-tight">{item.title}</p>
+                      <p className="text-[11px] text-white/75 leading-snug mt-0.5">{item.desc}</p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          {initialInviteCode && (
-            <div className="rounded-lg bg-[#E8F1EE] px-3 py-2 text-xs text-[#173C35]">
-              Kode undangan: <strong className="tabular-nums">{initialInviteCode}</strong>
-            </div>
-          )}
-
-          {error && (
-            <div className="rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 px-3 py-2 text-xs text-[#991B1B] leading-snug">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
-            {mode === 'register' && (
-              <div>
-                <label className="block text-xs font-semibold text-[#202925] mb-1">
-                  Nama Lengkap
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Nama sesuai KTP"
-                  className="w-full h-10 sm:h-11 px-3.5 rounded-lg border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#173C35]"
-                />
+          {/* Right Form Panel (Compact Zero-Scroll on Mobile & Desktop) */}
+          <div className="lg:col-span-7 rukunin-card-feature rukunin-motif-community p-4 sm:p-6 flex flex-col justify-between space-y-3 sm:space-y-4">
+            <div className="space-y-2.5 sm:space-y-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="lg:hidden shrink-0">
+                  <RukuninLogo markOnly />
+                </div>
+                <div className="min-w-0">
+                  <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#173C35] leading-tight truncate">
+                    {mode === 'login' ? 'Masuk ke RuangRT' : 'Buat Akun RuangRT'}
+                  </h1>
+                  <p className="text-[11px] sm:text-xs text-[#52605A] truncate">
+                    {mode === 'login'
+                      ? 'Gunakan email dan kata sandi akun Anda'
+                      : 'Daftar sebagai pengurus RT atau warga baru'}
+                  </p>
+                </div>
               </div>
-            )}
 
-            <div>
-              <label className="block text-xs font-semibold text-[#202925] mb-1">
-                Email
-              </label>
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@email.com"
-                className="w-full h-10 sm:h-11 px-3.5 rounded-lg border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#173C35]"
-              />
+              {initialInviteCode && (
+                <div className="rounded-lg border border-[#2E765D]/30 bg-[#E8F1EE] px-3 py-1.5 text-[11px] text-[#173C35] flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#2E765D] shrink-0" />
+                  <span className="truncate">
+                    Kode undangan: <strong className="tabular-nums">{initialInviteCode}</strong>
+                  </span>
+                </div>
+              )}
+
+              {error && (
+                <div className="rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 px-3 py-1.5 text-[11px] text-[#991B1B] leading-snug">
+                  {error}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-2.5">
+                {mode === 'register' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#202925] mb-0.5">
+                      Nama Lengkap
+                    </label>
+                    <div className="relative">
+                      <User className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Nama lengkap sesuai KTP"
+                        className="w-full h-9 sm:h-10 pl-9 pr-3 rounded-xl border border-[#DCE6E1] bg-white text-xs sm:text-sm focus:outline-none focus:border-[#2E765D]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#202925] mb-0.5">
+                    Alamat Email
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="nama@email.com"
+                      className="w-full h-9 sm:h-10 pl-9 pr-3 rounded-xl border border-[#DCE6E1] bg-white text-xs sm:text-sm focus:outline-none focus:border-[#2E765D]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#202925] mb-0.5">
+                    Kata Sandi
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={mode === 'register' ? 'Minimal 8 karakter' : 'Masukkan kata sandi'}
+                      className="w-full h-9 sm:h-10 pl-9 pr-9 rounded-xl border border-[#DCE6E1] bg-white text-xs sm:text-sm focus:outline-none focus:border-[#2E765D]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 inline-flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#173C35]"
+                    >
+                      {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rukunin-btn-primary w-full h-10 disabled:opacity-60 text-xs sm:text-sm"
+                >
+                  {busy ? 'Memproses...' : mode === 'login' ? 'Masuk ke RuangRT' : 'Daftar & Lanjutkan'}
+                </button>
+
+                <div className="text-center text-[11px] sm:text-xs text-[#52605A]">
+                  <span>{mode === 'login' ? 'Belum punya akun?' : 'Sudah punya akun?'}</span>{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode(mode === 'login' ? 'register' : 'login');
+                      setError(null);
+                    }}
+                    className="inline-flex items-center px-1.5 py-0.5 rounded-md font-semibold text-[#2E765D] hover:text-[#173C35] hover:bg-[#EAF3EE] underline underline-offset-4 transition-colors"
+                  >
+                    {mode === 'login' ? 'Daftar' : 'Masuk'}
+                  </button>
+                </div>
+              </form>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-[#202925] mb-1">
-                Kata Sandi
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimal 6 karakter"
-                  className="w-full h-10 sm:h-11 pl-3.5 pr-10 rounded-lg border border-[#E2E8F0] bg-white text-sm focus:outline-none focus:border-[#173C35]"
-                />
+            {/* Compact Demo Role Switcher */}
+            <div className="pt-2.5 border-t border-[#E2EAE6]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#52605A] mb-1.5">
+                Akses Cepat Akun Demo
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-md text-[#64748B] hover:text-[#173C35]"
+                  disabled={busy}
+                  onClick={() => handleDemo('rt_chair')}
+                  className="rukunin-btn-outline h-8 sm:h-9 px-2 text-[11px] sm:text-xs whitespace-nowrap"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#2E765D]" />
+                  <span>Ketua RT</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleDemo('treasurer')}
+                  className="rukunin-btn-outline h-8 sm:h-9 px-2 text-[11px] sm:text-xs whitespace-nowrap"
+                >
+                  <Wallet className="w-3.5 h-3.5 shrink-0 text-[#2E765D]" />
+                  <span>Bendahara</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleDemo('resident')}
+                  className="rukunin-btn-outline h-8 sm:h-9 px-2 text-[11px] sm:text-xs whitespace-nowrap"
+                >
+                  <User className="w-3.5 h-3.5 shrink-0 text-[#2E765D]" />
+                  <span>Warga</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleDemo('super_admin')}
+                  className="rukunin-btn-secondary h-8 sm:h-9 px-2 text-[11px] sm:text-xs whitespace-nowrap"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Super Admin</span>
                 </button>
               </div>
-            </div>
-
-            {mode === 'register' && (
-              <p className="text-[11px] leading-snug text-[#52605A]">
-                Setelah daftar, Anda dapat membuat <strong>RT/RW baru</strong> atau gabung pakai kode undangan.
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full h-11 rounded-lg bg-[#173C35] hover:bg-[#1f4f46] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
-            >
-              {busy ? 'Memproses...' : mode === 'login' ? 'Masuk ke Aplikasi' : 'Buat Akun Baru'}
-            </button>
-          </form>
-
-          <p className="text-center text-xs text-[#52605A]">
-            {mode === 'login' ? 'Belum punya akun?' : 'Sudah punya akun?'}{' '}
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'login' ? 'register' : 'login');
-                setError(null);
-              }}
-              className="font-bold text-[#2E765D] hover:underline py-0.5 px-1"
-            >
-              {mode === 'login' ? 'Daftar' : 'Masuk'}
-            </button>
-          </p>
-
-          <div className="pt-3 sm:pt-4 border-t border-[#E2E8F0]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#52605A] mb-2">
-              Coba Akun Demo
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleDemo('rt_chair')}
-                className="min-h-[40px] px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E8F1EE] text-xs font-semibold text-[#173C35] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>Ketua RT</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleDemo('treasurer')}
-                className="min-h-[40px] px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E8F1EE] text-xs font-semibold text-[#173C35] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-              >
-                <Wallet className="w-3.5 h-3.5 shrink-0" />
-                <span>Bendahara</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleDemo('resident')}
-                className="min-h-[40px] px-2.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7F4] hover:bg-[#E8F1EE] text-xs font-semibold text-[#173C35] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-              >
-                <User className="w-3.5 h-3.5 shrink-0" />
-                <span>Warga</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleDemo('super_admin')}
-                className="min-h-[40px] px-2.5 rounded-lg border border-[#173C35]/30 bg-[#E8F1EE] hover:bg-[#d7e8e2] text-xs font-bold text-[#173C35] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>Super Admin</span>
-              </button>
             </div>
           </div>
         </div>
       </div>
 
-      <p className="hidden sm:block text-center text-xs text-[#52605A] mt-6">
-        Rukunin · Sistem Administrasi &amp; Keamanan Lingkungan RT/RW
+      <p className="relative z-10 text-center text-[11px] text-[#52605A] shrink-0">
+        RuangRT · Developer By{' '}
+        <a
+          href="https://www.mihwalmaulana.my.id/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-[#2E765D] hover:text-[#173C35] underline underline-offset-4 transition-colors"
+        >
+          WalZetass-Kar
+        </a>
       </p>
     </div>
   );

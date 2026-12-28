@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import id.rukunin.android.core.common.AppResult
+import id.rukunin.android.core.location.LocationTracker
 import id.rukunin.android.domain.model.AuthSession
 import id.rukunin.android.domain.model.InvitationPreview
 import id.rukunin.android.domain.usecase.CreateDemoWorkspaceUseCase
@@ -33,6 +34,9 @@ data class OnboardingUiState(
     val joinPhone: String = "",
     val requestedHouseCode: String = "",
     val joinNote: String = "",
+    val joinLatitude: Double? = null,
+    val joinLongitude: Double? = null,
+    val isLocatingHouse: Boolean = false,
     val rtName: String = "",
     val rtAddress: String = "",
     val rtDistrict: String = "",
@@ -57,6 +61,7 @@ class OnboardingViewModel @Inject constructor(
     private val createDemoWorkspaceUseCase: CreateDemoWorkspaceUseCase,
     private val restoreSessionUseCase: id.rukunin.android.domain.usecase.RestoreSessionUseCase,
     private val logoutUseCase: LogoutUseCase,
+    private val locationTracker: LocationTracker,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OnboardingUiState())
@@ -85,6 +90,31 @@ class OnboardingViewModel @Inject constructor(
     fun updateJoinPhone(v: String) = _uiState.update { it.copy(joinPhone = v, errorMessage = null) }
     fun updateHouseCode(v: String) = _uiState.update { it.copy(requestedHouseCode = v, errorMessage = null) }
     fun updateJoinNote(v: String) = _uiState.update { it.copy(joinNote = v, errorMessage = null) }
+    fun clearJoinHouseLocation() = _uiState.update { it.copy(joinLatitude = null, joinLongitude = null) }
+
+    fun captureJoinHouseLocation() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLocatingHouse = true, errorMessage = null) }
+            val snap = locationTracker.captureOneShot(timeoutMs = 8_000L)
+            if (snap.latitude != null && snap.longitude != null) {
+                _uiState.update {
+                    it.copy(
+                        isLocatingHouse = false,
+                        joinLatitude = snap.latitude,
+                        joinLongitude = snap.longitude,
+                        infoMessage = "Titik GPS rumah berhasil diambil.",
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isLocatingHouse = false,
+                        errorMessage = "Gagal mengambil koordinat GPS. Pastikan GPS & izin lokasi aktif.",
+                    )
+                }
+            }
+        }
+    }
 
     fun updateRtName(v: String) = _uiState.update { it.copy(rtName = v, errorMessage = null) }
     fun updateRtAddress(v: String) = _uiState.update { it.copy(rtAddress = v, errorMessage = null) }
@@ -150,6 +180,8 @@ class OnboardingViewModel @Inject constructor(
                     phone = current.joinPhone,
                     houseCode = current.requestedHouseCode,
                     note = current.joinNote,
+                    latitude = current.joinLatitude,
+                    longitude = current.joinLongitude,
                 )
             ) {
                 is AppResult.Success -> {

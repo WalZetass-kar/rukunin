@@ -39,7 +39,7 @@ const FALLBACK_NEWS: NewsItem[] = [
     category: 'Keamanan',
     date: 'Setiap Malam, 22.00 WIB',
     location: 'Pos Kamling Utama',
-    title: 'Pembaruan Jadwal Ronda & Koordinasi Rukunin Siaga',
+    title: 'Pembaruan Jadwal Ronda & Koordinasi RuangRT Siaga',
     summary: 'Pembagian giliran jaga malam antar blok dan uji coba komunikasi cepat antar petugas ronda.',
   },
 ];
@@ -86,8 +86,8 @@ export const CommunityNewsSection: React.FC<{
           <MotionCard key={item.id} delay={idx * 0.08}>
             <article
               onClick={() => item.slug && onOpenNews?.(item.slug)}
-              className={`h-full rounded-xl border border-[#E2E8F0] bg-white overflow-hidden flex flex-col justify-between ${
-                item.slug && onOpenNews ? 'cursor-pointer hover:border-[#2E765D]/50 transition-colors' : ''
+              className={`h-full rukunin-card-interactive rukunin-card-info rukunin-motif-community rounded-2xl border bg-white overflow-hidden flex flex-col justify-between ${
+                item.slug && onOpenNews ? 'cursor-pointer' : ''
               }`}
             >
               {item.coverImageUrl && (

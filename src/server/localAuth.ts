@@ -1,14 +1,51 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 
 const LOCAL_TOKEN_PREFIX = 'local.';
 const DEFAULT_TTL_SEC = 60 * 60 * 24 * 7; // 7 days
+const AUTH_SECRET_FILE = path.resolve(process.cwd(), 'data', '.auth-secret');
+const WEAK_SECRETS = new Set([
+  'change_me',
+  'change_me_to_random_secret',
+  'secret',
+  'dev-secret',
+  'rukunin-secret',
+]);
 
-function getAuthSecret(): string {
+let cachedAuthSecret: string | null = null;
+
+export function getAuthSecret(): string {
+  if (cachedAuthSecret) return cachedAuthSecret;
+
   const envSecret = process.env['AUTH_SECRET']?.trim();
-  if (envSecret && envSecret.length >= 16) return envSecret;
-  // Deterministic local dev fallback derived from DB name so tokens survive dev restarts
-  const seed = `${process.env['SQL_HOST'] ?? '127.0.0.1'}:${process.env['SQL_DB_NAME'] ?? 'rukunin'}:local-dev`;
-  return crypto.createHash('sha256').update(seed).digest('hex');
+  if (envSecret && envSecret.length >= 16 && !WEAK_SECRETS.has(envSecret.toLowerCase())) {
+    cachedAuthSecret = envSecret;
+    return cachedAuthSecret;
+  }
+
+  // Persist a CSPRNG secret under data/.auth-secret (mode 0600) instead of any predictable fallback seed
+  try {
+    if (fs.existsSync(AUTH_SECRET_FILE)) {
+      const stored = fs.readFileSync(AUTH_SECRET_FILE, 'utf8').trim();
+      if (stored.length >= 32) {
+        cachedAuthSecret = stored;
+        return cachedAuthSecret;
+      }
+    }
+    fs.mkdirSync(path.dirname(AUTH_SECRET_FILE), { recursive: true });
+    const generated = crypto.randomBytes(48).toString('hex');
+    fs.writeFileSync(AUTH_SECRET_FILE, `${generated}\n`, { mode: 0o600 });
+    console.warn(
+      '[SECURITY] AUTH_SECRET env tidak disetel atau terlalu lemah; secret acak CSPRNG dibuat dan disimpan di data/.auth-secret.',
+    );
+    cachedAuthSecret = generated;
+    return cachedAuthSecret;
+  } catch (err) {
+    console.warn('[SECURITY] Gagal menulis data/.auth-secret, memakai secret ephemeral memori:', err);
+    cachedAuthSecret = crypto.randomBytes(48).toString('hex');
+    return cachedAuthSecret;
+  }
 }
 
 export function hashPassword(password: string): string {

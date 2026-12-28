@@ -194,6 +194,7 @@ export function useSiagaRealtime(tenantId: string) {
   const [syncingOutbox, setSyncingOutbox] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const wsGenRef = useRef<number>(0);
   const listenersRef = useRef<Set<(envelope: SiagaWsEnvelope) => void>>(new Set());
   const reconnectTimerRef = useRef<number | null>(null);
   const heartbeatTimerRef = useRef<number | null>(null);
@@ -344,11 +345,32 @@ export function useSiagaRealtime(tenantId: string) {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsUrl = `${proto}//${window.location.host}/api/v1/siaga/ws`;
 
+      // Prevent duplicate concurrent WebSockets on rapid reconnect/online events
+      if (wsRef.current) {
+        try {
+          wsRef.current.onopen = null;
+          wsRef.current.onmessage = null;
+          wsRef.current.onclose = null;
+          wsRef.current.onerror = null;
+          wsRef.current.close();
+        } catch {
+          // Ignore close error
+        }
+        wsRef.current = null;
+      }
+
+      const myGen = wsGenRef.current + 1;
+      wsGenRef.current = myGen;
+
       try {
         const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
 
         ws.onopen = () => {
+          if (wsGenRef.current !== myGen) {
+            ws.close();
+            return;
+          }
           ws.send(
             JSON.stringify({
               event: 'auth',
@@ -358,6 +380,7 @@ export function useSiagaRealtime(tenantId: string) {
         };
 
         ws.onmessage = (evt) => {
+          if (wsGenRef.current !== myGen) return;
           try {
             const envelope = JSON.parse(String(evt.data)) as SiagaWsEnvelope;
             if (!envelope || !envelope.event) return;
@@ -426,10 +449,17 @@ export function useSiagaRealtime(tenantId: string) {
           }
         };
 
-        ws.onclose = () => {
+        ws.onclose = (ev) => {
+          if (wsGenRef.current !== myGen) return;
           clearTimers();
           wsRef.current = null;
           if (!mountedRef.current) return;
+          // 4003 = auth rejected (expired/invalid token or revoked tenant access).
+          // Do not spin in a tight reconnect loop spamming the server with the same invalid token.
+          if (ev.code === 4003) {
+            setConnectionState('offline');
+            return;
+          }
           setConnectionState(navigator.onLine ? 'connecting' : 'offline');
           const delay = Math.min(15_000, 1500 * Math.pow(1.6, reconnectAttemptRef.current));
           reconnectAttemptRef.current += 1;

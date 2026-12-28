@@ -114,9 +114,12 @@ data class ResidentSummary(
 
 data class Household(
     val id: String,
+    val tenantId: String = "",
     val houseCode: String,
     val addressDetail: String?,
     val occupancyStatus: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val residents: List<ResidentSummary>,
     val outstandingAmount: String,
 )
@@ -212,4 +215,29 @@ data class ResidentPortalData(
     val totalIncome: String,
     val totalExpense: String,
     val cashAccounts: List<CashAccount>,
+)
+
+data class InvitationSummary(
+    val id: String,
+    val inviteCode: String,
+    val purpose: String,
+    val assignedRole: String,
+    val maxUses: Int,
+    val usedCount: Int,
+    val expiresAt: String,
+    val revokedAt: String?,
+)
+
+data class JoinRequestSummary(
+    val id: String,
+    val fullName: String,
+    val phone: String?,
+    val requestedHouseCode: String?,
+    val requestedAddressDetail: String?,
+    val latitude: Double?,
+    val longitude: Double?,
+    val note: String?,
+    val status: String,
+    val rejectionReason: String?,
+    val createdAt: String,
 )

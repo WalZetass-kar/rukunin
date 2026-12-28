@@ -14,7 +14,7 @@ import {
 import { apiJson } from '../lib/firebase.ts';
 import { ACCOUNT_TYPE_LABELS, formatDateId, formatDateTimeId } from '../lib/format.ts';
 import { TablePageSkeleton } from './Skeletons.tsx';
-import { ConfirmDialog, EmptyState, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
 
 export type LedgerSubTab = 'expenses' | 'ledger' | 'accounts' | 'income' | 'record_expense';
 
@@ -825,11 +825,7 @@ export const LedgerExpensesView: React.FC<{
         </div>
       </div>
 
-      {notice && (
-        <div className="rounded-lg border border-[#2E765D]/30 bg-emerald-50/70 px-4 py-2.5 text-sm text-[#173C35]">
-          {notice}
-        </div>
-      )}
+      <FloatingToast message={notice} tone="success" onClose={() => setNotice(null)} />
       {error && (
         <div className="rounded-lg border border-[#DC2626]/30 bg-red-50 px-4 py-2.5 text-sm text-[#DC2626]">
           {error}
@@ -877,7 +873,7 @@ export const LedgerExpensesView: React.FC<{
             {accounts.map((acc) => (
               <div
                 key={acc.id}
-                className="rounded-xl border border-[#E2E8F0] bg-white p-5 hover:border-[#CBD5E1] transition-colors"
+                className="rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-5"
               >
                 <div className="flex items-center justify-between text-xs text-[#64748B]">
                   <span>{ACCOUNT_TYPE_LABELS[acc.accountType] ?? acc.accountType}</span>
@@ -938,7 +934,7 @@ export const LedgerExpensesView: React.FC<{
             {manualIncomeEntries.map((entry) => (
               <div
                 key={entry.id}
-                className="rounded-xl border border-[#E2E8F0] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-[#CBD5E1] transition-colors"
+                className="rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div>
                   <div className="flex items-center gap-2 text-xs text-[#64748B]">
@@ -969,7 +965,7 @@ export const LedgerExpensesView: React.FC<{
             onAction={() => onTabChange('expenses')}
           />
         ) : (
-          <div className="w-full rounded-xl border border-[#E2E8F0] bg-white p-6">
+          <div className="w-full rukunin-card-info rukunin-motif-grid rounded-2xl border bg-white p-6">
             <form
               onSubmit={(e) => {
                 e.preventDefault();

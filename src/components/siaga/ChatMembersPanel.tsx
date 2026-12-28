@@ -276,9 +276,9 @@ export const ChatMembersPanel: React.FC<ChatMembersPanelProps> = ({
   const statusMap = new Map(memberStatuses.map((s) => [s.userId, s]));
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-11.5rem)] min-h-[440px] lg:h-auto lg:block gap-3 lg:space-y-4">
+    <div className="flex flex-col h-[calc(100dvh-12.5rem)] min-h-[380px] lg:h-auto lg:block gap-3 lg:space-y-4">
       {/* Top Bar */}
-      <div className="shrink-0 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 sm:p-4 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="shrink-0 rukunin-toolbar px-3.5 py-2.5 sm:p-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <select
             value={activeGroup?.id ?? ''}
@@ -343,7 +343,7 @@ export const ChatMembersPanel: React.FC<ChatMembersPanelProps> = ({
       <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:gap-5">
         {/* Chat Stream */}
         <div
-          className={`flex-1 min-h-0 lg:flex-none lg:col-span-8 rounded-2xl border border-[#E2E8F0] bg-white flex flex-col lg:h-[560px] overflow-hidden ${
+          className={`flex-1 min-h-0 lg:flex-none lg:col-span-8 rukunin-card-info rounded-2xl border bg-white flex flex-col lg:h-[560px] overflow-hidden ${
             mobileSubView === 'members' ? 'hidden lg:flex' : 'flex'
           }`}
         >
@@ -476,7 +476,7 @@ export const ChatMembersPanel: React.FC<ChatMembersPanelProps> = ({
 
         {/* Member Presence & Safety Status Sidebar */}
         <div
-          className={`flex-1 min-h-0 lg:flex-none lg:col-span-4 rounded-2xl border border-[#E2E8F0] bg-white p-4 flex flex-col lg:h-[560px] overflow-hidden ${
+          className={`flex-1 min-h-0 lg:flex-none lg:col-span-4 rukunin-card-info rounded-2xl border bg-white p-4 flex flex-col lg:h-[560px] overflow-hidden ${
             mobileSubView === 'chat' ? 'hidden lg:flex' : 'flex'
           }`}
         >

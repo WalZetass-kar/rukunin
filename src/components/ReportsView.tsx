@@ -12,7 +12,7 @@ import { Download, Eye, Printer } from 'lucide-react';
 import { apiJson, authFetch } from '../lib/firebase.ts';
 import { formatDateTimeId, formatRupiah } from '../lib/format.ts';
 import { ReportsSkeleton } from './Skeletons.tsx';
-import { MoneyDisplay } from './UIPrimitives.tsx';
+import { AnimatedMoneyDisplay, MoneyDisplay } from './UIPrimitives.tsx';
 
 interface ReportData {
   totalBalance: string;
@@ -396,29 +396,29 @@ export const ReportsView: React.FC<{ tenantName: string; role: string }> = ({ te
       {!printPreview && (
         <div className="no-print space-y-6">
           {/* Summary Banner */}
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div className="rukunin-stagger-item rukunin-stagger-1 rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-3 gap-6">
             <div>
               <p className="text-xs text-[#64748B]">Saldo Akhir Gabungan</p>
               <div className="mt-1 text-2xl font-bold text-[#173C35]">
-                <MoneyDisplay amount={report.totalBalance} />
+                <AnimatedMoneyDisplay amount={report.totalBalance} />
               </div>
             </div>
             <div>
               <p className="text-xs text-[#64748B]">Akumulasi Pemasukan</p>
               <div className="mt-1 text-2xl font-bold text-[#2E765D]">
-                <MoneyDisplay amount={report.totalIncome} />
+                <AnimatedMoneyDisplay amount={report.totalIncome} />
               </div>
             </div>
             <div>
               <p className="text-xs text-[#64748B]">Akumulasi Pengeluaran</p>
               <div className="mt-1 text-2xl font-bold text-[#DC2626]">
-                <MoneyDisplay amount={report.totalExpense} />
+                <AnimatedMoneyDisplay amount={report.totalExpense} />
               </div>
             </div>
           </div>
 
           {/* Breakdown Table by Cash Account */}
-          <div className="rukunin-table-wrap">
+          <div className="rukunin-stagger-item rukunin-stagger-2 rukunin-table-wrap">
             <div className="px-5 py-4 border-b border-[#DCE4E0]">
               <h2 className="text-sm font-semibold text-[#1F2937]">
                 Rekapitulasi per Akun Kas (Laporan Publik Aman Privasi)
@@ -458,57 +458,87 @@ export const ReportsView: React.FC<{ tenantName: string; role: string }> = ({ te
             </div>
           </div>
 
-          {/* Realization + Chart */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+          {/* Realization + Chart (Clean surface without overlapping decorative motif) */}
+          <div className="rukunin-stagger-item rukunin-stagger-3 grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-5 rukunin-card-interactive rukunin-card-stat rounded-2xl border bg-white p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-[#1F2937]">Realisasi Penagihan Iuran</h2>
-                <span className="text-xs font-bold font-mono-tabular text-[#2E765D]">{pct}%</span>
+                <h2 className="text-sm sm:text-base font-bold text-[#173C35]">Realisasi Penagihan Iuran</h2>
+                <span className="rounded-full bg-[#E8F4EE] px-2.5 py-0.5 text-xs font-bold font-mono-tabular text-[#2E765D]">{pct}%</span>
               </div>
-              <div className="h-2 w-full rounded-full bg-[#F1F5F9] overflow-hidden">
+              <div className="h-3 w-full rounded-full bg-[#E5EEE9] overflow-hidden">
                 <div
-                  className="h-full bg-[#2E765D] rounded-full transition-all"
+                  className="h-full bg-[#2E8B6E] rounded-full transition-all duration-500 ease-out"
                   style={{ width: `${pct}%` }}
                 />
               </div>
               <div className="space-y-3 text-sm">
-                <div className="flex justify-between py-2 border-b border-[#F1F5F9]">
-                  <span className="text-[#64748B]">Total Tagihan Terbit</span>
-                  <MoneyDisplay amount={report.invoiceStats.totalBilled} className="font-semibold" />
+                <div className="flex justify-between py-2 border-b border-[#E8EFEA]">
+                  <span className="text-[#52605A]">Total Tagihan Terbit</span>
+                  <MoneyDisplay amount={report.invoiceStats.totalBilled} className="font-semibold text-[#173C35]" />
                 </div>
-                <div className="flex justify-between py-2 border-b border-[#F1F5F9]">
-                  <span className="text-[#64748B]">Sudah Terkumpul</span>
+                <div className="flex justify-between py-2 border-b border-[#E8EFEA]">
+                  <span className="text-[#52605A]">Sudah Terkumpul</span>
                   <MoneyDisplay amount={report.invoiceStats.totalCollected} className="font-semibold text-[#2E765D]" />
                 </div>
-                <div className="flex justify-between py-2 border-b border-[#F1F5F9]">
-                  <span className="text-[#64748B]">Sisa Tunggakan</span>
+                <div className="flex justify-between py-2 border-b border-[#E8EFEA]">
+                  <span className="text-[#52605A]">Sisa Tunggakan</span>
                   <MoneyDisplay amount={report.invoiceStats.totalOutstanding} className="font-semibold text-[#DC2626]" />
                 </div>
                 <div className="pt-1 grid grid-cols-2 gap-2 text-xs text-[#475569]">
-                  <div>Lunas: <strong className="font-mono-tabular">{report.invoiceStats.paidCount}</strong></div>
-                  <div>Sebagian: <strong className="font-mono-tabular">{report.invoiceStats.partialCount}</strong></div>
-                  <div>Belum Bayar: <strong className="font-mono-tabular">{report.invoiceStats.unpaidCount}</strong></div>
+                  <div>Lunas: <strong className="font-mono-tabular text-[#173C35]">{report.invoiceStats.paidCount}</strong></div>
+                  <div>Sebagian: <strong className="font-mono-tabular text-[#173C35]">{report.invoiceStats.partialCount}</strong></div>
+                  <div>Belum Bayar: <strong className="font-mono-tabular text-[#173C35]">{report.invoiceStats.unpaidCount}</strong></div>
                   <div>Terlambat: <strong className="font-mono-tabular text-[#DC2626]">{report.invoiceStats.overdueCount}</strong></div>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded-xl border border-[#E2E8F0] bg-white p-5">
-              <h2 className="text-sm font-semibold text-[#1F2937] mb-3">Grafik Pemasukan vs Pengeluaran</h2>
-              <div className="h-60 w-full">
+            <div className="lg:col-span-7 rukunin-card-finance rounded-2xl border bg-white p-5 sm:p-6 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm sm:text-base font-bold text-[#173C35]">Grafik Pemasukan vs Pengeluaran</h2>
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#1F2937]">
+                    <span className="w-3 h-3 rounded-xs bg-[#2E8B6E] inline-block" />
+                    Pemasukan
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#1F2937]">
+                    <span className="w-3 h-3 rounded-xs bg-[#DC5A5A] inline-block" />
+                    Pengeluaran
+                  </span>
+                </div>
+              </div>
+              <div className="rukunin-chart-surface h-64 w-full rounded-xl border border-[#E2ECE7] bg-white p-2 sm:p-3">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={report.monthlyCashflow}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <BarChart data={report.monthlyCashflow} margin={{ top: 10, right: 12, left: 4, bottom: 2 }} barGap={6}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid, #E2E8F0)" vertical={false} />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--chart-tick, #475569)', fontWeight: 600 }} axisLine={false} tickLine={false} />
                     <YAxis
-                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tick={{ fontSize: 11, fill: 'var(--chart-tick, #475569)', fontWeight: 500 }}
                       axisLine={false}
                       tickLine={false}
-                      tickFormatter={(v) => `${Math.round(Number(v) / 1000)}rb`}
+                      width={52}
+                      tickFormatter={(v) => {
+                        const n = Number(v);
+                        if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}jt`;
+                        return `${Math.round(n / 1000)}rb`;
+                      }}
                     />
-                    <Tooltip formatter={(value) => formatRupiah(Number(value ?? 0))} />
-                    <Bar dataKey="pemasukan" name="Pemasukan" fill="#2E765D" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="pengeluaran" name="Pengeluaran" fill="#DC2626" radius={[4, 4, 0, 0]} />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(46, 139, 110, 0.08)' }}
+                      formatter={(value) => formatRupiah(Number(value ?? 0))}
+                      contentStyle={{
+                        borderRadius: '12px',
+                        border: '1px solid var(--border-strong)',
+                        backgroundColor: 'var(--surface-card)',
+                        color: 'var(--chart-tooltip-text, #1F2937)',
+                        boxShadow: 'var(--shadow-card-hover)',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                      }}
+                      labelStyle={{ color: 'var(--chart-tooltip-text, #173C35)', fontWeight: 700, marginBottom: '4px' }}
+                    />
+                    <Bar dataKey="pemasukan" name="Pemasukan" fill="#2E8B6E" maxBarSize={34} radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="pengeluaran" name="Pengeluaran" fill="#DC5A5A" maxBarSize={34} radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

@@ -3,7 +3,7 @@ import { ArrowLeft, FilePlus2, MessageCircle, Pencil, Search, SlidersHorizontal,
 import { apiJson } from '../lib/firebase.ts';
 import { formatDateId } from '../lib/format.ts';
 import { TablePageSkeleton } from './Skeletons.tsx';
-import { ConfirmDialog, EmptyState, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
 
 interface FeeTypeItem {
   id: string;
@@ -439,7 +439,7 @@ export const InvoicesView: React.FC<{ role: string }> = ({ role }) => {
       `• Sisa Tagihan: Rp ${remaining.toLocaleString('id-ID')}`,
       `• Jatuh Tempo: ${formatDateId(inv.dueDate)}`,
       '',
-      'Pembayaran dapat dilakukan lewat portal Rukunin atau ke pengurus RT. Terima kasih.',
+      'Pembayaran dapat dilakukan lewat portal RuangRT atau ke pengurus RT. Terima kasih.',
     ].join('\n');
     window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
   };
@@ -625,11 +625,7 @@ export const InvoicesView: React.FC<{ role: string }> = ({ role }) => {
         )}
       </div>
 
-      {notice && (
-        <div className="rounded-lg border border-[#2E765D]/30 bg-emerald-50/70 px-4 py-2.5 text-sm text-[#173C35]">
-          {notice}
-        </div>
-      )}
+      <FloatingToast message={notice} tone="success" onClose={() => setNotice(null)} />
       {error && (
         <div className="rounded-lg border border-[#DC2626]/30 bg-red-50 px-4 py-2.5 text-sm text-[#DC2626]">
           {error}
@@ -804,7 +800,7 @@ export const InvoicesView: React.FC<{ role: string }> = ({ role }) => {
 
           <div className="md:hidden space-y-3">
             {filtered.map((inv) => (
-              <div key={inv.id} className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <div key={inv.id} className="rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold text-[#173C35]">

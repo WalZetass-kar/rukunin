@@ -1,20 +1,23 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# RuangRT — Administrasi, Keuangan & Siaga Warga RT/RW
 
-# Run and deploy your AI Studio app
+Platform manajemen lingkungan RT/RW berbasis web (React + Express + PostgreSQL) dan aplikasi Android native (`RUKUNIN-ANDROID`).
 
-This contains everything you need to run your app locally.
+## Menjalankan Secara Lokal
 
-View your app in AI Studio: https://ai.studio/apps/fd6873e0-54c5-49c4-9e85-e954469e5478
+Prasyarat: Node.js & PostgreSQL.
 
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+1. Salin `.env.example` menjadi `.env` dan sesuaikan koneksi PostgreSQL serta `AUTH_SECRET`.
+2. Pasang dependensi:
+   ```bash
+   npm install
+   ```
+3. Push skema database & jalankan server pengembangan:
+   ```bash
+   npm run db:push
+   npm run dev
+   ```
+4. Build produksi:
+   ```bash
+   npm run build
+   npm start
+   ```

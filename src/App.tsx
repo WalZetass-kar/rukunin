@@ -9,8 +9,10 @@ import {
   BarChart3,
   BookOpen,
   Building2,
+  CalendarClock,
   ChevronDown,
   CreditCard,
+  Database,
   FileSpreadsheet,
   FileText,
   Home,
@@ -21,8 +23,12 @@ import {
   Megaphone,
   Menu,
   MessageSquare,
+  MessageSquareWarning,
   MinusCircle,
   Newspaper,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   PlusCircle,
   Radio,
   Receipt,
@@ -34,6 +40,7 @@ import {
   Smartphone,
   UserCheck,
   Users,
+  Vote,
   Wallet,
   X,
 } from 'lucide-react';
@@ -54,15 +61,23 @@ import { OnboardingView } from './components/OnboardingView.tsx';
 import { PlatformAdminView } from './components/PlatformAdminView.tsx';
 import { DashboardView, type AdminSection } from './components/DashboardView.tsx';
 import { HouseholdsView } from './components/HouseholdsView.tsx';
+import { HouseMapView } from './components/HouseMapView.tsx';
 import { InvoicesView } from './components/InvoicesView.tsx';
 import { PaymentsView } from './components/PaymentsView.tsx';
 import { LedgerExpensesView, type LedgerSubTab } from './components/LedgerExpensesView.tsx';
 import { ReportsView } from './components/ReportsView.tsx';
 import { AnnouncementsView } from './components/AnnouncementsView.tsx';
+import { LettersView } from './components/LettersView.tsx';
+import { VerifyLetterPage } from './components/VerifyLetterPage.tsx';
+import { ResidentReportsView } from './components/ResidentReportsView.tsx';
+import { GuestBookView } from './components/GuestBookView.tsx';
+import { PollsView } from './components/PollsView.tsx';
+import { InventoryView } from './components/InventoryView.tsx';
+import { NotificationBell } from './components/NotificationBell.tsx';
+import { QuickActionFab } from './components/QuickActionFab.tsx';
 import { SettingsView, type SettingsSubTab } from './components/SettingsView.tsx';
 import { ResidentPortal } from './components/ResidentPortal.tsx';
 import { SiagaWorkspace } from './components/siaga/SiagaWorkspace.tsx';
-import { GlobalSiagaFloatingBar } from './components/siaga/GlobalSiagaFloatingBar.tsx';
 import type { SiagaSubTab } from './components/siaga/types.ts';
 import { useGlobalSiagaAudio } from './hooks/useGlobalSiagaAudio.ts';
 import { RukuninLogo } from './components/RukuninLogo.tsx';
@@ -116,25 +131,44 @@ interface MeResponse {
   }>;
 }
 
-const TOP_SIDEBAR_ITEMS: Array<{
-  id: Exclude<AdminSection, 'ledger' | 'siaga' | 'settings' | 'reports' | 'announcements' | 'berita'>;
+const CORE_SIDEBAR_ITEMS: Array<{
+  id: 'dashboard' | 'households' | 'house_map';
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'households', label: 'Warga & Rumah', icon: Users },
+  { id: 'house_map', label: 'Peta Rumah Warga', icon: MapPin },
+];
+
+const FINANCE_DIRECT_ITEMS: Array<{
+  id: 'invoices' | 'payments';
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
   { id: 'invoices', label: 'Tagihan', icon: FileSpreadsheet },
   { id: 'payments', label: 'Pembayaran', icon: CreditCard },
 ];
 
-const BOTTOM_SIDEBAR_ITEMS: Array<{
-  id: 'reports' | 'announcements' | 'berita';
+const COMMUNICATION_SIDEBAR_ITEMS: Array<{
+  id: 'announcements' | 'berita';
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'reports', label: 'Laporan', icon: BarChart3 },
   { id: 'announcements', label: 'Pengumuman', icon: Megaphone },
   { id: 'berita', label: 'Berita Warga', icon: Newspaper },
+];
+
+const CITIZEN_SERVICES_SIDEBAR_ITEMS: Array<{
+  id: 'letters' | 'complaints' | 'guests' | 'polls' | 'inventory';
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'letters', label: 'Surat Pengantar', icon: FileText },
+  { id: 'complaints', label: 'Lapor Warga', icon: MessageSquareWarning },
+  { id: 'guests', label: 'Buku Tamu 1×24 Jam', icon: UserCheck },
+  { id: 'polls', label: 'Musyawarah & Voting', icon: Vote },
+  { id: 'inventory', label: 'Inventaris Aset RT', icon: Package },
 ];
 
 const LEDGER_SUBMENU_ITEMS: Array<{
@@ -158,6 +192,7 @@ const SIAGA_SUBMENU_ITEMS: Array<{
   { id: 'overview', label: 'Ringkasan Siaga', icon: ShieldCheck },
   { id: 'ptt', label: 'Walkie-Talkie (PTT)', icon: Radio },
   { id: 'sos', label: 'SOS Darurat', icon: Siren },
+  { id: 'ronda', label: 'Jadwal Ronda', icon: CalendarClock },
   { id: 'chat', label: 'Chat & Status Warga', icon: MessageSquare },
   { id: 'map', label: 'Peta & Lokasi', icon: MapPin },
   { id: 'governance', label: 'Grup, Perangkat & Bridge', icon: SlidersHorizontal },
@@ -173,6 +208,7 @@ const SETTINGS_SUBMENU_ITEMS: Array<{
   { id: 'invitations', label: 'Undangan & Persetujuan', icon: KeyRound },
   { id: 'members', label: 'Pengurus & Anggota', icon: UserCheck },
   { id: 'audit', label: 'Log Audit', icon: ShieldAlert },
+  { id: 'backup', label: 'Backup & Arsip RT', icon: Database },
 ];
 
 class AppErrorBoundary extends React.Component<
@@ -211,12 +247,18 @@ class AppErrorBoundary extends React.Component<
 }
 
 const VALID_LEDGER_TABS = new Set<LedgerSubTab>(['accounts', 'income', 'record_expense', 'expenses', 'ledger']);
-const VALID_SIAGA_TABS = new Set<SiagaSubTab>(['overview', 'ptt', 'sos', 'chat', 'map', 'governance']);
-const VALID_SETTINGS_TABS = new Set<SettingsSubTab>(['general', 'fees', 'invitations', 'members', 'audit']);
+const VALID_SIAGA_TABS = new Set<SiagaSubTab>(['overview', 'ptt', 'sos', 'ronda', 'chat', 'map', 'governance']);
+const VALID_SETTINGS_TABS = new Set<SettingsSubTab>(['general', 'fees', 'invitations', 'members', 'audit', 'backup']);
 
 const ADMIN_SECTION_TO_PATH: Record<Exclude<AdminSection, 'ledger' | 'siaga' | 'settings'>, string> = {
   dashboard: '/dashboard',
   households: '/warga',
+  house_map: '/peta-rumah',
+  letters: '/surat',
+  complaints: '/pengaduan',
+  guests: '/buku-tamu',
+  polls: '/musyawarah',
+  inventory: '/inventaris',
   invoices: '/tagihan',
   payments: '/pembayaran',
   reports: '/laporan',
@@ -241,6 +283,24 @@ function parseAdminRoute(pathname: string): {
   }
   if (head === 'warga' && parts.length === 1) {
     return { section: 'households', ledgerTab: 'accounts', siagaTab: 'overview', settingsTab: 'general', isCanonical: true };
+  }
+  if (head === 'peta-rumah' && parts.length === 1) {
+    return { section: 'house_map', ledgerTab: 'accounts', siagaTab: 'overview', settingsTab: 'general', isCanonical: true };
+  }
+  if (head === 'surat' && parts.length === 1) {
+    return { section: 'letters', ledgerTab: 'accounts', siagaTab: 'overview', settingsTab: 'general', isCanonical: true };
+  }
+  if (head === 'pengaduan' && parts.length === 1) {
+    return { section: 'complaints', ledgerTab: 'accounts', siagaTab: 'overview', settingsTab: 'general', isCanonical: true };
+  }
+  if (head === 'buku-tamu' && parts.length === 1) {
+    return { section: 'guests', ledgerTab: 'accounts', siagaTab: 'overview', settingsTab: 'general', isCanonical: true };
+  }
+  if (head === 'musyawarah' && parts.length === 1) {
+    return { section: 'polls', ledgerTab: 'accounts', siagaTab: 'overview', settingsTab: 'general', isCanonical: true };
+  }
+  if (head === 'inventaris' && parts.length === 1) {
+    return { section: 'inventory', ledgerTab: 'accounts', siagaTab: 'overview', settingsTab: 'general', isCanonical: true };
   }
   if (head === 'tagihan' && parts.length === 1) {
     return { section: 'invoices', ledgerTab: 'accounts', siagaTab: 'overview', settingsTab: 'general', isCanonical: true };
@@ -296,6 +356,11 @@ const NewsDetailRoute: React.FC<{
   );
 };
 
+const VerifyLetterRoute: React.FC<{ onBackHome: () => void }> = ({ onBackHome }) => {
+  const { code = '' } = useParams<{ code: string }>();
+  return <VerifyLetterPage code={code} onBackHome={onBackHome} />;
+};
+
 const PublicRouter: React.FC<{ initialInviteCode: string | null }> = ({ initialInviteCode }) => {
   const navigate = useNavigate();
 
@@ -348,6 +413,10 @@ const PublicRouter: React.FC<{ initialInviteCode: string | null }> = ({ initialI
           />
         }
       />
+      <Route
+        path="/verifikasi-surat/:code"
+        element={<VerifyLetterRoute onBackHome={() => navigateTo('/')} />}
+      />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
@@ -377,6 +446,7 @@ export default function App() {
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
 
   const cleanPath = location.pathname.replace(/\/+$/, '') || '/';
+  const verifyLetterMatch = /^\/verifikasi-surat\/([^/]+)$/.exec(cleanPath);
   const isSuperAdminRoute = cleanPath === '/superadmin' || location.hash === '#superadmin';
   const isOnboardingRoute = cleanPath === '/onboarding';
   const isResidentPortalRoute = cleanPath === '/warga-portal' || cleanPath.startsWith('/warga-portal/');
@@ -438,10 +508,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (authReady && authUser) {
+    if (authReady && authUser?.uid) {
       loadMe();
     }
-  }, [authReady, authUser, loadMe]);
+  }, [authReady, authUser?.uid, loadMe]);
 
   const handleSwitchTenant = async (tenantId: string) => {
     navigate('/dashboard');
@@ -518,6 +588,17 @@ export default function App() {
     parsedAdminRoute,
     navigate,
   ]);
+
+  if (verifyLetterMatch) {
+    return (
+      <AppErrorBoundary>
+        <VerifyLetterPage
+          code={decodeURIComponent(verifyLetterMatch[1])}
+          onBackHome={() => navigate(authUser ? '/dashboard' : '/')}
+        />
+      </AppErrorBoundary>
+    );
+  }
 
   if (!authReady) {
     return <AppBootSkeleton label="Memeriksa sesi autentikasi..." />;
@@ -616,6 +697,7 @@ export default function App() {
         <ResidentPortal
           tenantId={active.tenantId}
           tenantName={active.tenantName}
+          userId={me.user.id}
           userEmail={me.user.email}
           userRole={active.role}
           onExitPreview={!isResidentOnly ? () => navigate('/dashboard') : undefined}
@@ -636,169 +718,234 @@ export default function App() {
       : section === 'ledger'
         ? `Kas & Transaksi / ${LEDGER_SUBMENU_ITEMS.find((l) => l.id === ledgerTab)?.label ?? 'Akun Kas'}`
         : section === 'siaga'
-          ? `Rukunin Siaga / ${SIAGA_SUBMENU_ITEMS.find((s) => s.id === siagaTab)?.label ?? 'Ringkasan'}`
-          : [...TOP_SIDEBAR_ITEMS, ...BOTTOM_SIDEBAR_ITEMS].find((i) => i.id === section)?.label ?? 'Dashboard';
+          ? `RuangRT Siaga / ${SIAGA_SUBMENU_ITEMS.find((s) => s.id === siagaTab)?.label ?? 'Ringkasan'}`
+          : section === 'reports'
+            ? 'Laporan'
+            : [
+                ...CORE_SIDEBAR_ITEMS,
+                ...CITIZEN_SERVICES_SIDEBAR_ITEMS,
+                ...FINANCE_DIRECT_ITEMS,
+                ...COMMUNICATION_SIDEBAR_ITEMS,
+              ].find((i) => i.id === section)?.label ?? 'Dashboard';
+
+  const renderSectionLink = (
+    item: {
+      id: Exclude<AdminSection, 'ledger' | 'siaga' | 'settings'>;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+    },
+    isMobile: boolean,
+  ) => {
+    const Icon = item.icon;
+    const isActive = section === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        title={item.label}
+        onClick={() => {
+          handleNavigateSection(item.id);
+          if (isMobile) setMobileMenuOpen(false);
+        }}
+        className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium border transition-colors whitespace-nowrap ${
+          isActive
+            ? 'rukunin-nav-active font-semibold'
+            : 'border-transparent text-white/75 hover:bg-white/[0.07] hover:text-white'
+        }`}
+      >
+        <Icon className="w-[17px] h-[17px] shrink-0 opacity-90" />
+        <span className="truncate">{item.label}</span>
+      </button>
+    );
+  };
+
+  const renderCategoryLabel = (label: string) => (
+    <p className="sidebar-cat-label px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[#5B7B71] select-none">
+      {label}
+    </p>
+  );
 
   const renderSidebarNav = (isMobile: boolean) => (
-    <nav aria-label="Menu utama pengurus" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-      {TOP_SIDEBAR_ITEMS.map((item) => {
-        const Icon = item.icon;
-        const isActive = section === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              handleNavigateSection(item.id);
-              if (isMobile) setMobileMenuOpen(false);
-            }}
-            className={`w-full ${isMobile ? 'min-h-[44px]' : ''} flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-              isActive
-                ? 'bg-[#2E765D] text-white shadow-xs'
-                : 'text-white/80 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            <Icon className="w-4 h-4 shrink-0" />
-            <span>{item.label}</span>
-          </button>
-        );
-      })}
+    <nav aria-label="Menu utama pengurus" className="flex-1 px-3 py-2 space-y-2.5 overflow-y-auto">
+      {/* Kategori: Utama & Darurat (Prioritas Teratas) */}
+      <div className="space-y-0.5">
+        {renderCategoryLabel('Utama & Siaga')}
+        {renderSectionLink(CORE_SIDEBAR_ITEMS[0], isMobile)}
 
-      {/* Collapsible Dropdown Submenu for Kas & Transaksi */}
-      <div>
+        {/* Direct Quick Links for Walkie-Talkie & SOS at Top of Sidebar */}
         <button
           type="button"
-          aria-expanded={ledgerMenuOpen}
-          onClick={() => {
-            const nextOpen = !ledgerMenuOpen;
-            setLedgerMenuOpen(nextOpen);
-            if (nextOpen && section !== 'ledger') {
-              navigate(buildAdminPath('ledger', { ledgerTab }));
-            }
-          }}
-          className={`w-full ${isMobile ? 'min-h-[44px]' : ''} flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-            section === 'ledger'
-              ? 'bg-white/15 text-white'
-              : 'text-white/80 hover:bg-white/10 hover:text-white'
+          title="Walkie-Talkie (PTT)"
+          onClick={() => handleSelectSiagaSubTab('ptt')}
+          className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold border transition-colors whitespace-nowrap ${
+            section === 'siaga' && siagaTab === 'ptt'
+              ? 'rukunin-nav-active'
+              : 'border-transparent text-white/80 hover:bg-white/[0.07] hover:text-white'
           }`}
         >
-          <span className="inline-flex items-center gap-3">
-            <Wallet className="w-4 h-4 shrink-0" />
-            <span>Kas & Transaksi</span>
-          </span>
-          <ChevronDown
-            className={`w-4 h-4 shrink-0 text-white/70 transition-transform duration-150 ${
-              ledgerMenuOpen ? 'rotate-180' : ''
-            }`}
-          />
+          <Radio className="w-[17px] h-[17px] shrink-0 text-[#2E765D]" />
+          <span className="truncate">Walkie-Talkie (PTT)</span>
         </button>
 
-        {ledgerMenuOpen && (
-          <div className="mt-1 ml-5 pl-3 border-l border-white/15 space-y-1">
-            {visibleLedgerSubItems.map((sub) => {
-              const SubIcon = sub.icon;
-              const isSubActive = section === 'ledger' && ledgerTab === sub.id;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => handleSelectLedgerSubTab(sub.id)}
-                  className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                    isSubActive
-                      ? 'bg-[#2E765D] text-white'
-                      : 'text-white/75 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  <SubIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{sub.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {BOTTOM_SIDEBAR_ITEMS.map((item) => {
-        const Icon = item.icon;
-        const isActive = section === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              handleNavigateSection(item.id);
-              if (isMobile) setMobileMenuOpen(false);
-            }}
-            className={`w-full ${isMobile ? 'min-h-[44px]' : ''} flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-              isActive
-                ? 'bg-[#2E765D] text-white shadow-xs'
-                : 'text-white/80 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            <Icon className="w-4 h-4 shrink-0" />
-            <span>{item.label}</span>
-          </button>
-        );
-      })}
-
-      {/* Collapsible Dropdown Submenu for Rukunin Siaga */}
-      <div className="pt-2 mt-2 border-t border-white/10">
         <button
           type="button"
-          aria-expanded={siagaMenuOpen}
-          onClick={() => {
-            const nextOpen = !siagaMenuOpen;
-            setSiagaMenuOpen(nextOpen);
-            if (nextOpen && section !== 'siaga') {
-              navigate(buildAdminPath('siaga', { siagaTab }));
-            }
-          }}
-          className={`w-full ${isMobile ? 'min-h-[44px]' : ''} flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-            section === 'siaga'
-              ? 'bg-white/15 text-white'
-              : 'text-white/80 hover:bg-white/10 hover:text-white'
+          title="SOS Darurat"
+          onClick={() => handleSelectSiagaSubTab('sos')}
+          className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold border transition-colors whitespace-nowrap ${
+            section === 'siaga' && siagaTab === 'sos'
+              ? 'rukunin-nav-active'
+              : 'border-transparent text-white/80 hover:bg-white/[0.07] hover:text-white'
           }`}
         >
-          <span className="inline-flex items-center gap-3">
-            <Radio className="w-4 h-4 shrink-0" />
-            <span>Rukunin Siaga</span>
-          </span>
-          <ChevronDown
-            className={`w-4 h-4 shrink-0 text-white/70 transition-transform duration-150 ${
-              siagaMenuOpen ? 'rotate-180' : ''
-            }`}
-          />
+          <Siren className="w-[17px] h-[17px] shrink-0 text-[#DC2626]" />
+          <span className="truncate">SOS Darurat</span>
         </button>
 
-        {siagaMenuOpen && (
-          <div className="mt-1 ml-5 pl-3 border-l border-white/15 space-y-1">
-            {SIAGA_SUBMENU_ITEMS.map((sub) => {
-              const SubIcon = sub.icon;
-              const isSubActive = section === 'siaga' && siagaTab === sub.id;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => handleSelectSiagaSubTab(sub.id)}
-                  className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                    isSubActive
-                      ? 'bg-[#2E765D] text-white'
-                      : 'text-white/75 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  <SubIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{sub.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {/* Collapsible RuangRT Siaga Submenu right at top */}
+        <div>
+          <button
+            type="button"
+            title="RuangRT Siaga"
+            aria-expanded={siagaMenuOpen}
+            onClick={() => {
+              const nextOpen = !siagaMenuOpen;
+              setSiagaMenuOpen(nextOpen);
+              if (nextOpen && section !== 'siaga') {
+                navigate(buildAdminPath('siaga', { siagaTab }));
+              }
+            }}
+            className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium border transition-colors whitespace-nowrap ${
+              section === 'siaga' && siagaTab !== 'ptt' && siagaTab !== 'sos'
+                ? 'rukunin-nav-active font-semibold'
+                : 'border-transparent text-white/75 hover:bg-white/[0.07] hover:text-white'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <ShieldCheck className="w-[17px] h-[17px] shrink-0 opacity-90" />
+              <span>RuangRT Siaga</span>
+            </span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 text-current opacity-60 transition-transform duration-200 ${
+                siagaMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {siagaMenuOpen && (
+            <div className="mt-1 ml-4 pl-3 border-l border-white/12 space-y-0.5">
+              {SIAGA_SUBMENU_ITEMS.filter((s) => s.id !== 'ptt' && s.id !== 'sos').map((sub) => {
+                const SubIcon = sub.icon;
+                const isSubActive = section === 'siaga' && siagaTab === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    title={sub.label}
+                    onClick={() => handleSelectSiagaSubTab(sub.id)}
+                    className={`w-full ${isMobile ? 'min-h-[38px]' : ''} flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                      isSubActive
+                        ? 'rukunin-subnav-active'
+                        : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
+                    }`}
+                  >
+                    <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{sub.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Collapsible Dropdown Submenu for Pengaturan */}
-      <div className="pt-2 mt-2 border-t border-white/10">
+      {/* Kategori: Kependudukan */}
+      <div className="space-y-0.5">
+        {renderCategoryLabel('Kependudukan')}
+        {CORE_SIDEBAR_ITEMS.slice(1).map((item) => renderSectionLink(item, isMobile))}
+      </div>
+
+      {/* Kategori: Layanan Warga */}
+      <div className="space-y-0.5">
+        {renderCategoryLabel('Layanan Warga')}
+        {CITIZEN_SERVICES_SIDEBAR_ITEMS.map((item) => renderSectionLink(item, isMobile))}
+      </div>
+
+      {/* Kategori: Keuangan & Iuran */}
+      <div className="space-y-0.5">
+        {renderCategoryLabel('Keuangan & Iuran')}
+        {FINANCE_DIRECT_ITEMS.map((item) => renderSectionLink(item, isMobile))}
+
+        {/* Collapsible Dropdown Submenu for Kas & Transaksi */}
+        <div>
+          <button
+            type="button"
+            title="Kas & Transaksi"
+            aria-expanded={ledgerMenuOpen}
+            onClick={() => {
+              const nextOpen = !ledgerMenuOpen;
+              setLedgerMenuOpen(nextOpen);
+              if (nextOpen && section !== 'ledger') {
+                navigate(buildAdminPath('ledger', { ledgerTab }));
+              }
+            }}
+            className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium border transition-colors whitespace-nowrap ${
+              section === 'ledger'
+                ? 'rukunin-nav-active font-semibold'
+                : 'border-transparent text-white/75 hover:bg-white/[0.07] hover:text-white'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <Wallet className="w-[17px] h-[17px] shrink-0 opacity-90" />
+              <span>Kas & Transaksi</span>
+            </span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 text-current opacity-60 transition-transform duration-200 ${
+                ledgerMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {ledgerMenuOpen && (
+            <div className="mt-1 ml-4 pl-3 border-l border-white/12 space-y-0.5">
+              {visibleLedgerSubItems.map((sub) => {
+                const SubIcon = sub.icon;
+                const isSubActive = section === 'ledger' && ledgerTab === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    title={sub.label}
+                    onClick={() => handleSelectLedgerSubTab(sub.id)}
+                    className={`w-full ${isMobile ? 'min-h-[38px]' : ''} flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                      isSubActive
+                        ? 'rukunin-subnav-active'
+                        : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
+                    }`}
+                  >
+                    <SubIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{sub.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {renderSectionLink({ id: 'reports', label: 'Laporan', icon: BarChart3 }, isMobile)}
+      </div>
+
+      {/* Kategori: Informasi & Komunikasi */}
+      <div className="space-y-0.5">
+        {renderCategoryLabel('Informasi & Komunikasi')}
+        {COMMUNICATION_SIDEBAR_ITEMS.map((item) => renderSectionLink(item, isMobile))}
+      </div>
+
+      {/* Kategori: Administrasi Sistem */}
+      <div className="space-y-0.5">
+        {renderCategoryLabel('Administrasi Sistem')}
         <button
           type="button"
+          title="Pengaturan"
           aria-expanded={settingsMenuOpen}
           onClick={() => {
             const nextOpen = !settingsMenuOpen;
@@ -807,25 +954,25 @@ export default function App() {
               navigate(buildAdminPath('settings', { settingsTab }));
             }
           }}
-          className={`w-full ${isMobile ? 'min-h-[44px]' : ''} flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+          className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium border transition-colors whitespace-nowrap ${
             section === 'settings'
-              ? 'bg-white/15 text-white'
-              : 'text-white/80 hover:bg-white/10 hover:text-white'
+              ? 'rukunin-nav-active font-semibold'
+              : 'border-transparent text-white/75 hover:bg-white/[0.07] hover:text-white'
           }`}
         >
-          <span className="inline-flex items-center gap-3">
-            <Settings className="w-4 h-4 shrink-0" />
+          <span className="inline-flex items-center gap-2.5">
+            <Settings className="w-[17px] h-[17px] shrink-0 opacity-90" />
             <span>Pengaturan</span>
           </span>
           <ChevronDown
-            className={`w-4 h-4 shrink-0 text-white/70 transition-transform duration-150 ${
+            className={`w-3.5 h-3.5 shrink-0 text-current opacity-60 transition-transform duration-200 ${
               settingsMenuOpen ? 'rotate-180' : ''
             }`}
           />
         </button>
 
         {settingsMenuOpen && (
-          <div className="mt-1 ml-5 pl-3 border-l border-white/15 space-y-1">
+          <div className="mt-1 ml-4 pl-3 border-l border-white/12 space-y-0.5">
             {SETTINGS_SUBMENU_ITEMS.map((sub) => {
               const SubIcon = sub.icon;
               const isSubActive = section === 'settings' && settingsTab === sub.id;
@@ -833,11 +980,12 @@ export default function App() {
                 <button
                   key={sub.id}
                   type="button"
+                  title={sub.label}
                   onClick={() => handleSelectSettingsSubTab(sub.id)}
-                  className={`w-full ${isMobile ? 'min-h-[42px]' : ''} flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`w-full ${isMobile ? 'min-h-[38px]' : ''} flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                     isSubActive
-                      ? 'bg-[#2E765D] text-white'
-                      : 'text-white/75 hover:bg-white/10 hover:text-white'
+                      ? 'rukunin-subnav-active'
+                      : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
                   }`}
                 >
                   <SubIcon className="w-3.5 h-3.5 shrink-0" />
@@ -851,58 +999,79 @@ export default function App() {
     </nav>
   );
 
+  const userInitials = (me.user.fullName || 'RT')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
+
   return (
     <AppErrorBoundary>
       <div className="min-h-screen bg-[#F5F7F4] text-[#1F2937] flex">
-        {/* Desktop Sidebar (#173C35 Forest) */}
+        {/* Desktop Sidebar (Soft Pastel Eucalyptus Shell) */}
         <aside
-          className={`no-print hidden lg:flex lg:flex-col bg-[#173C35] text-white shrink-0 sticky top-0 h-screen transition-all duration-200 ${
-            sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'
+          className={`no-print hidden lg:flex lg:flex-col rukunin-sidebar-shell shrink-0 sticky top-0 h-screen overflow-x-hidden rukunin-sidebar-smooth ${
+            sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[264px]'
           }`}
         >
-          <div className={`h-16 flex items-center border-b border-white/10 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-5'}`}>
-            {!sidebarCollapsed && <RukuninLogo variant="dark" />}
+          {/* Brand Header */}
+          <div className={`h-16 flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+            {!sidebarCollapsed && <RukuninLogo variant="light" />}
             <button
               type="button"
               onClick={() => setSidebarCollapsed((c) => !c)}
-              title={sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'}
-              aria-label={sidebarCollapsed ? 'Buka sidebar' : 'Tutup sidebar'}
-              className="p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+              title={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+              aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+              className="rukunin-sidebar-icon-btn p-2 rounded-xl border transition-colors"
             >
-              <Menu className="w-5 h-5" />
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
             </button>
           </div>
 
-          {/* Active Tenant Selector */}
+          {/* Active Workspace Switcher Card */}
           {!sidebarCollapsed && (
-            <div className="px-4 py-4 border-b border-white/10 space-y-2">
-              <label className="block text-[11px] font-medium text-white/60">
-                Lingkungan Aktif ({ROLE_LABELS[active.role] ?? active.role})
-              </label>
-              {me.memberships.length > 1 ? (
-                <select
-                  value={active.tenantId}
-                  onChange={(e) => handleSwitchTenant(e.target.value)}
-                  className="w-full rounded-lg bg-white/10 border border-white/15 px-2.5 py-1.5 text-xs font-medium text-white focus:outline-none"
-                >
-                  {me.memberships.map((m) => (
-                    <option key={m.tenantId} value={m.tenantId} className="text-[#1F2937]">
-                      {m.tenantName}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <p className="text-xs font-semibold text-white truncate">{active.tenantName}</p>
-              )}
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => navigate('/onboarding')}
-                  className="inline-flex items-center gap-1 text-[11px] text-white/75 hover:text-white"
-                >
-                  <PlusCircle className="w-3 h-3" />
-                  <span>Tambah / Gabung RT</span>
-                </button>
+            <div className="px-3 pb-2.5">
+              <div className="rukunin-sidebar-card rounded-xl px-3 py-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-[#D5E8DE] border border-[#BFD9CC] flex items-center justify-center shrink-0 text-[#2E6654]">
+                    <Building2 className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    {me.memberships.length > 1 ? (
+                      <select
+                        value={active.tenantId}
+                        onChange={(e) => handleSwitchTenant(e.target.value)}
+                        aria-label="Pilih lingkungan aktif"
+                        className="w-full rounded-md bg-transparent text-xs font-bold text-[#23453C] focus:outline-none truncate cursor-pointer"
+                      >
+                        {me.memberships.map((m) => (
+                          <option key={m.tenantId} value={m.tenantId} className="text-[#1F2937]">
+                            {m.tenantName}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-xs font-bold text-[#23453C] truncate leading-snug">{active.tenantName}</p>
+                    )}
+                    <p className="text-[11px] text-[#4C7A6B] truncate">
+                      {ROLE_LABELS[active.role] ?? active.role}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/onboarding')}
+                    title="Tambah atau Gabung RT"
+                    aria-label="Tambah atau Gabung RT"
+                    className="rukunin-sidebar-icon-btn p-1.5 rounded-lg border transition-colors shrink-0"
+                  >
+                    <PlusCircle className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -910,55 +1079,79 @@ export default function App() {
           <div
             className={
               sidebarCollapsed
-                ? 'flex-1 overflow-y-auto [&_button_svg+span]:hidden [&_button>span:not(:has(svg))]:hidden [&_svg.lucide-chevron-down]:hidden [&_button]:justify-center [&_div.ml-5]:ml-0 [&_div.ml-5]:pl-0 [&_div.ml-5]:border-l-0'
+                ? 'flex-1 overflow-y-auto [&_p.sidebar-cat-label]:hidden [&_button_svg+span]:hidden [&_button>span:not(:has(svg))]:hidden [&_svg.lucide-chevron-down]:hidden [&_button]:justify-center [&_div.ml-4]:ml-0 [&_div.ml-4]:pl-0 [&_div.ml-4]:border-l-0'
                 : 'flex-1 overflow-y-auto'
             }
           >
             {renderSidebarNav(false)}
           </div>
 
-          <div className="p-4 border-t border-white/10 space-y-3">
-            {me.user.isPlatformAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate('/superadmin');
-                }}
-                title="Panel Super Admin"
-                className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#2E765D] hover:bg-[#245f4b] px-3 py-2 text-xs font-semibold text-white transition-colors"
+          {/* Compact Docked Footer */}
+          <div className="rukunin-sidebar-footer p-3 space-y-2.5">
+            {(me.user.isPlatformAdmin || me.linkedResident) && (
+              <div
+                className={
+                  sidebarCollapsed
+                    ? 'flex flex-col items-center gap-1.5'
+                    : me.user.isPlatformAdmin && me.linkedResident
+                      ? 'grid grid-cols-2 gap-1.5'
+                      : 'flex'
+                }
               >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                {!sidebarCollapsed && <span>Panel Super Admin</span>}
-              </button>
+                {me.user.isPlatformAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      navigate('/superadmin');
+                    }}
+                    title="Panel Super Admin"
+                    className={`rukunin-sidebar-pill ${sidebarCollapsed ? 'p-2' : 'flex-1 px-2.5 py-1.5'} flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold transition-colors`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#3B7D65]" />
+                    {!sidebarCollapsed && <span className="truncate">Super Admin</span>}
+                  </button>
+                )}
+                {me.linkedResident && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/warga-portal/beranda')}
+                    title="Pratinjau Portal Warga"
+                    className={`rukunin-sidebar-pill ${sidebarCollapsed ? 'p-2' : 'flex-1 px-2.5 py-1.5'} flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold transition-colors`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5 shrink-0 text-[#3B7D65]" />
+                    {!sidebarCollapsed && <span className="truncate">Portal Warga</span>}
+                  </button>
+                )}
+              </div>
             )}
-            {me.linkedResident && (
-              <button
-                type="button"
-                onClick={() => navigate('/warga-portal/beranda')}
-                title="Pratinjau Portal Warga"
-                className="w-full flex items-center justify-center gap-2 rounded-lg bg-white/10 hover:bg-white/15 px-3 py-2 text-xs font-medium text-white transition-colors"
-              >
-                <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                {!sidebarCollapsed && <span>Pratinjau Portal Warga</span>}
-              </button>
-            )}
-            <div className="hidden" />
-            <div className={`flex pt-1 ${sidebarCollapsed ? 'flex-col items-center gap-2' : 'items-center justify-between gap-2'}`}>
+
+            <div
+              className={`rukunin-sidebar-card rounded-xl ${
+                sidebarCollapsed
+                  ? 'p-1.5 flex flex-col items-center gap-1.5'
+                  : 'p-2 flex items-center justify-between gap-2'
+              }`}
+            >
               {!sidebarCollapsed && (
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-white truncate">{me.user.fullName}</p>
-                  <p className="text-[11px] text-white/60 truncate">{me.user.email}</p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-[#4A8A73] border border-white/20 flex items-center justify-center text-[11px] font-bold text-white shrink-0 tracking-tight">
+                    {userInitials}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#23453C] truncate leading-tight">{me.user.fullName}</p>
+                    <p className="text-[10px] text-[#5B7A70] truncate mt-0.5">{me.user.email}</p>
+                  </div>
                 </div>
               )}
-              <div className={`flex items-center shrink-0 ${sidebarCollapsed ? 'flex-col gap-2' : 'gap-1'}`}>
-                <ThemeToggle />
+              <div className={`flex items-center shrink-0 ${sidebarCollapsed ? 'flex-col gap-1.5' : 'gap-1'}`}>
+                <ThemeToggle variant="sidebar" />
                 <button
                   type="button"
                   onClick={() => setConfirmLogoutOpen(true)}
                   title="Keluar"
                   aria-label="Keluar dari akun"
-                  className="p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10 shrink-0"
+                  className="rukunin-sidebar-icon-btn p-2 rounded-xl border transition-colors shrink-0"
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
@@ -969,66 +1162,95 @@ export default function App() {
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="no-print lg:hidden fixed inset-0 z-50 flex">
-            <div className="fixed inset-0 bg-black/45" onClick={() => setMobileMenuOpen(false)} />
-            <aside className="relative w-72 max-w-[82vw] bg-[#173C35] text-white flex flex-col h-full z-10">
-              <div className="h-14 px-4 flex items-center justify-between border-b border-white/10">
-                <RukuninLogo variant="dark" />
+          <div className="no-print lg:hidden fixed inset-0 z-[1050] flex">
+            <div className="fixed inset-0 bg-black/35 rukunin-modal-backdrop" onClick={() => setMobileMenuOpen(false)} />
+            <aside className="relative w-72 max-w-[84vw] rukunin-sidebar-shell flex flex-col h-[100dvh] z-10 rukunin-drawer-left">
+              <div className="h-14 px-4 flex items-center justify-between border-b border-[#CFE0D7] shrink-0">
+                <RukuninLogo variant="light" />
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Tutup menu"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center text-white"
+                  className="rukunin-sidebar-icon-btn min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="px-4 py-3 border-b border-white/10">
-                <p className="text-xs font-semibold truncate">{active.tenantName}</p>
-                <p className="text-[11px] text-white/70">{ROLE_LABELS[active.role] ?? active.role}</p>
-              </div>
-
-              {renderSidebarNav(true)}
-
-              <div className="p-4 border-t border-white/10 space-y-2.5">
-                {me.user.isPlatformAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate('/superadmin');
-                }}
-                title="Panel Super Admin"
-                className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#2E765D] hover:bg-[#245f4b] px-3 py-2 text-xs font-semibold text-white transition-colors"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                {!sidebarCollapsed && <span>Panel Super Admin</span>}
-              </button>
-            )}
-            {me.linkedResident && (
+              <div className="px-3 py-2.5 shrink-0">
+                <div className="rukunin-sidebar-card rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#23453C] truncate">{active.tenantName}</p>
+                    <p className="text-[11px] text-[#4C7A6B]">{ROLE_LABELS[active.role] ?? active.role}</p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
                       setMobileMenuOpen(false);
-                      navigate('/warga-portal/beranda');
+                      navigate('/onboarding');
                     }}
-                    className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-lg bg-white/10 text-xs font-medium text-white"
+                    title="Tambah atau Gabung RT"
+                    className="rukunin-sidebar-icon-btn p-1.5 rounded-lg border shrink-0"
                   >
-                    <Home className="w-4 h-4" />
-                    <span>Buka Portal Warga</span>
+                    <PlusCircle className="w-4 h-4" />
                   </button>
+                </div>
+              </div>
+
+              {renderSidebarNav(true)}
+
+              <div className="rukunin-sidebar-footer p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2 shrink-0">
+                {(me.user.isPlatformAdmin || me.linkedResident) && (
+                  <div className={me.user.isPlatformAdmin && me.linkedResident ? 'grid grid-cols-2 gap-1.5' : 'flex'}>
+                    {me.user.isPlatformAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          navigate('/superadmin');
+                        }}
+                        className="rukunin-sidebar-pill min-h-[40px] flex-1 flex items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition-colors"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#3B7D65]" />
+                        <span className="truncate">Super Admin</span>
+                      </button>
+                    )}
+                    {me.linkedResident && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          navigate('/warga-portal/beranda');
+                        }}
+                        className="rukunin-sidebar-pill min-h-[40px] flex-1 flex items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition-colors"
+                      >
+                        <Home className="w-3.5 h-3.5 shrink-0 text-[#3B7D65]" />
+                        <span className="truncate">Portal Warga</span>
+                      </button>
+                    )}
+                  </div>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setConfirmLogoutOpen(true);
-                  }}
-                  className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-lg border border-white/20 text-xs font-medium text-white"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Keluar</span>
-                </button>
+                <div className="rukunin-sidebar-card rounded-xl p-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-[#4A8A73] flex items-center justify-center text-[11px] font-bold text-white shrink-0">
+                      {userInitials}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#23453C] truncate">{me.user.fullName}</p>
+                      <p className="text-[10px] text-[#5B7A70] truncate">{me.user.email}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setConfirmLogoutOpen(true);
+                    }}
+                    aria-label="Keluar dari akun"
+                    className="rukunin-sidebar-icon-btn min-h-[38px] min-w-[38px] rounded-xl border flex items-center justify-center shrink-0"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </aside>
           </div>
@@ -1036,13 +1258,13 @@ export default function App() {
 
         {/* Main Workspace Content */}
         <div className="flex-1 min-w-0 flex flex-col">
-          <header className="no-print sticky top-0 z-20 h-14 lg:h-16 bg-white/95 backdrop-blur-sm border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          <header className="no-print sticky top-0 z-20 h-14 lg:h-16 bg-white/95 backdrop-blur-sm border-b border-[#DCE5E0] shadow-[0_1px_2px_rgba(15,41,36,0.03)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Buka menu navigasi"
-                className="lg:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center rounded-lg text-[#173C35] hover:bg-[#F5F7F4]"
+                className="lg:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center rounded-xl text-[#173C35] hover:bg-[#F2F7F4]"
               >
                 <Menu className="w-5 h-5" />
               </button>
@@ -1051,31 +1273,80 @@ export default function App() {
                   {active.tenantName}
                 </span>
                 <span className="hidden sm:inline text-[#CBD5E1]">/</span>
-                <span className="font-semibold text-[#173C35] truncate">{currentNavLabel}</span>
+                <span className="font-bold tracking-tight text-[#173C35] truncate">{currentNavLabel}</span>
               </div>
             </div>
 
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-              <span className="hidden md:inline text-xs text-[#64748B]">
-                {ROLE_LABELS[active.role] ?? active.role} · {active.tenantCode}
+              <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E0] bg-[#F5F8F6] px-3 py-1 text-xs font-medium text-[#3F4F49]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#2E765D]" />
+                {ROLE_LABELS[active.role] ?? active.role} · <span className="font-mono-tabular text-[#173C35] font-semibold">{active.tenantCode}</span>
               </span>
-              <div className="hidden" />
+              <NotificationBell onNavigate={(p) => navigate(p)} />
+              <div className="lg:hidden">
+                <ThemeToggle />
+              </div>
             </div>
           </header>
 
           <main className="flex-1 px-4 sm:px-6 lg:px-8 py-7 max-w-7xl w-full mx-auto">
+            <div
+              key={`${active.tenantId}:${section}:${section === 'ledger' ? ledgerTab : ''}:${section === 'siaga' ? siagaTab : ''}:${section === 'settings' ? settingsTab : ''}`}
+              className="rukunin-page-enter"
+            >
             {section === 'dashboard' && (
               <DashboardView
+                key={active.tenantId}
                 role={active.role}
+                userName={me.user.fullName}
+                tenantName={active.tenantName}
                 onNavigate={handleNavigateSection}
                 siagaRealtime={globalSiaga.realtime}
               />
             )}
-            {section === 'households' && <HouseholdsView />}
-            {section === 'invoices' && <InvoicesView role={active.role} />}
-            {section === 'payments' && <PaymentsView role={active.role} />}
+            {section === 'households' && <HouseholdsView key={active.tenantId} />}
+            {section === 'house_map' && (
+              <HouseMapView
+                key={active.tenantId}
+                tenantId={active.tenantId}
+                tenantName={active.tenantName}
+                tenantCode={active.tenantCode}
+                role={active.role}
+              />
+            )}
+            {section === 'letters' && (
+              <LettersView
+                key={active.tenantId}
+                role={active.role}
+                currentUserId={me.user.id}
+                defaultApplicantName={me.user.fullName}
+                defaultHouseCode={me.linkedResident?.houseCode ?? null}
+              />
+            )}
+            {section === 'complaints' && (
+              <ResidentReportsView key={active.tenantId} role={active.role} currentUserId={me.user.id} />
+            )}
+            {section === 'guests' && (
+              <GuestBookView
+                key={active.tenantId}
+                role={active.role}
+                currentUserId={me.user.id}
+                defaultHouseCode={me.linkedResident?.houseCode ?? null}
+              />
+            )}
+            {section === 'polls' && <PollsView key={active.tenantId} role={active.role} />}
+            {section === 'inventory' && (
+              <InventoryView
+                key={active.tenantId}
+                role={active.role}
+                defaultHouseCode={me.linkedResident?.houseCode ?? null}
+              />
+            )}
+            {section === 'invoices' && <InvoicesView key={active.tenantId} role={active.role} />}
+            {section === 'payments' && <PaymentsView key={active.tenantId} role={active.role} />}
             {section === 'ledger' && (
               <LedgerExpensesView
+                key={active.tenantId}
                 role={active.role}
                 activeTab={ledgerTab}
                 onTabChange={(nextTab) => {
@@ -1084,11 +1355,12 @@ export default function App() {
                 }}
               />
             )}
-            {section === 'reports' && <ReportsView tenantName={active.tenantName} role={active.role} />}
-            {section === 'announcements' && <AnnouncementsView role={active.role} />}
-            {section === 'berita' && <NewsManagerView />}
+            {section === 'reports' && <ReportsView key={active.tenantId} tenantName={active.tenantName} role={active.role} />}
+            {section === 'announcements' && <AnnouncementsView key={active.tenantId} role={active.role} />}
+            {section === 'berita' && <NewsManagerView key={active.tenantId} />}
             {section === 'siaga' && (
               <SiagaWorkspace
+                key={active.tenantId}
                 subTab={siagaTab}
                 onSubTabChange={(nextTab) => {
                   setSiagaMenuOpen(true);
@@ -1101,6 +1373,7 @@ export default function App() {
             )}
             {section === 'settings' && (
               <SettingsView
+                key={active.tenantId}
                 tenant={active}
                 activeTab={settingsTab}
                 onTenantUpdated={async () => {
@@ -1108,24 +1381,14 @@ export default function App() {
                 }}
               />
             )}
+            </div>
           </main>
         </div>
       </div>
 
-      <GlobalSiagaFloatingBar
-        receivingFrom={globalSiaga.receivingFrom}
-        activeSosBanner={globalSiaga.activeSosBanner}
-        audioUnlocked={globalSiaga.audioUnlocked}
-        audioMuted={globalSiaga.audioMuted}
-        onUnlockAudio={globalSiaga.unlockAudio}
-        onToggleMute={() => globalSiaga.setAudioMuted((m) => !m)}
-        onDismissSos={globalSiaga.dismissSosBanner}
-        onOpenSiagaSos={() => handleNavigateSection('siaga', 'sos')}
-      />
-
       <ConfirmDialog
         open={confirmLogoutOpen}
-        title="Keluar dari Sesi Rukunin?"
+        title="Keluar dari Sesi RuangRT?"
         description="Anda akan keluar dari ruang kerja RT/RW saat ini dan perlu masuk kembali untuk mengakses data."
         confirmLabel="Ya, Keluar"
         danger
@@ -1134,6 +1397,12 @@ export default function App() {
           logOut();
         }}
         onCancel={() => setConfirmLogoutOpen(false)}
+      />
+      <QuickActionFab
+        onNavigate={(target) => {
+          if (target === 'ronda') handleNavigateSection('siaga', 'ronda');
+          else handleNavigateSection(target);
+        }}
       />
       <OfflineIndicator />
     </AppErrorBoundary>

@@ -38,6 +38,8 @@ data class CachedHousehold(
     val occupancyStatus: String,
     val outstandingAmount: String,
     val syncedAtEpochMs: Long,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 @Entity(
@@ -158,6 +160,7 @@ data class CachedSiagaGroup(
     val isActive: Boolean,
     val defaultChannelId: String?,
     val syncedAtEpochMs: Long,
+    val defaultChannelPttAdminOnly: Boolean = true,
 )
 
 @Entity(

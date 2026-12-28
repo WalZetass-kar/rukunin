@@ -63,7 +63,6 @@ export const NewsDetailPage: React.FC<{
             className="inline-flex items-center gap-2 text-sm font-semibold text-[#173C35]"
           >
             <RukuninLogo />
-            <span>Rukunin</span>
           </button>
           <button
             type="button"
@@ -97,7 +96,7 @@ export const NewsDetailPage: React.FC<{
             <p className="text-sm text-[#52605A]">{error || 'Artikel mungkin sudah dihapus atau belum diterbitkan.'}</p>
           </div>
         ) : (
-          <article className="rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden">
+          <article className="rukunin-page-enter rukunin-card-info rounded-2xl border bg-white overflow-hidden">
             {(() => {
               const allPhotos: string[] = [];
               if (article.coverImageUrl) allPhotos.push(article.coverImageUrl);

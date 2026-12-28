@@ -8,32 +8,113 @@ import { apiRouter } from './src/server/routes.ts';
 import { UPLOADS_DIR } from './src/server/uploadRoutes.ts';
 import { attachSiagaWebSocketServer } from './src/server/siagaWs.ts';
 import { startSiagaEscalationScheduler } from './src/server/siagaEscalation.ts';
+import { startRondaReminderScheduler } from './src/server/rondaRoutes.ts';
+import { ensureCommunityTables } from './src/server/communityBootstrap.ts';
+import { resolveUserFromToken } from './src/middleware/auth.ts';
+import {
+  getMediaCookieFromRequest,
+  resolvePublicBaseUrl,
+  securityHeadersMiddleware,
+  verifyMediaToken,
+} from './src/server/security.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+async function requirePrivateUploadAccess(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+) {
+  // Public landing news & app mockup images stay readable without auth
+  if (req.path.startsWith('/news/') || req.path.startsWith('/mockups/')) {
+    next();
+    return;
+  }
+
+  const mediaCookie = getMediaCookieFromRequest(req);
+  if (mediaCookie && verifyMediaToken(mediaCookie)) {
+    next();
+    return;
+  }
+
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (token) {
+      try {
+        const resolved = await resolveUserFromToken(token);
+        if (resolved?.dbUser?.isActive) {
+          next();
+          return;
+        }
+      } catch {
+        // Fall through to 401
+      }
+    }
+  }
+
+  res.status(401).json({
+    error: { code: 'UNAUTHORIZED', message: 'Autentikasi diperlukan untuk melihat berkas ini.' },
+  });
+}
 
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
   const PORT = Number(process.env.PORT || process.env.SERVER_PORT) || 3000;
 
-  app.set('trust proxy', true);
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(securityHeadersMiddleware);
   app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '32kb' }));
 
-  // Serve uploaded images as public /uploads/... links
+  // Serve uploaded images safely: public only for /uploads/news/*, authenticated for receipts/private uploads
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d' }));
+  app.use(
+    '/uploads',
+    requirePrivateUploadAccess,
+    express.static(UPLOADS_DIR, {
+      maxAge: '7d',
+      dotfiles: 'deny',
+      setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Disposition', 'inline');
+        res.setHeader('Cache-Control', 'private, max-age=604800');
+      },
+    }),
+  );
 
   // Mount REST API & Siaga WebSocket server
   app.use('/api/v1', apiRouter);
   attachSiagaWebSocketServer(httpServer);
   startSiagaEscalationScheduler();
+  startRondaReminderScheduler();
+  void ensureCommunityTables().catch((err) => {
+    console.warn('[community] Deferred table bootstrap (will retry on first request):', err?.message || err);
+  });
 
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    const distIndexHtml = fs.readFileSync(path.join(distPath, 'index.html'), 'utf8');
+    app.use(express.static(distPath, { index: false }));
+    app.get('*', (req, res) => {
+      const publicBaseUrl = resolvePublicBaseUrl(req);
+      const safePath = (req.path.startsWith('/') ? req.path : '/').replace(/["'<>&]/g, '');
+      const html = distIndexHtml
+        .replace(/https:\/\/ruangrt\.walworks\.my\.id\/og-ruangrt\.jpg/g, `${publicBaseUrl}/og-ruangrt.jpg`)
+        .replace(
+          /<meta property="og:url" content="[^"]*"\s*\/?>/,
+          `<meta property="og:url" content="${publicBaseUrl}${safePath}" />`,
+        )
+        .replace(
+          /<link rel="canonical" href="[^"]*"\s*\/?>/,
+          `<link rel="canonical" href="${publicBaseUrl}${safePath}" />`,
+        );
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.send(html);
     });
   } else {
     const { createServer: createViteServer } = await import('vite');
@@ -51,7 +132,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Rukunin server listening on http://0.0.0.0:${PORT}`);
+    console.log(`RuangRT server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

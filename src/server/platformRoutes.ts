@@ -33,7 +33,7 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-// 1-Click Approval / Rejection via signed token link (from WhatsApp / browser)
+// Step 1 (Read-only): Render confirmation page so link-preview crawlers cannot accidentally approve/reject via GET
 platformRouter.get('/tenants/review', async (req, res) => {
   try {
     const rawToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
@@ -41,6 +41,61 @@ platformRouter.get('/tenants/review', async (req, res) => {
 
     if (!rawToken || !['approve', 'reject'].includes(action)) {
       res.status(400).send('<h3>Tautan persetujuan tidak valid.</h3>');
+      return;
+    }
+
+    const tokenHash = hashReviewToken(rawToken);
+    const [tenant] = await db
+      .select()
+      .from(tenants)
+      .where(eq(tenants.reviewTokenHash, tokenHash))
+      .limit(1);
+
+    if (!tenant) {
+      res.status(404).send('<h3>Token persetujuan tidak ditemukan atau sudah digunakan.</h3>');
+      return;
+    }
+
+    if (tenant.reviewTokenExpiresAt && new Date(tenant.reviewTokenExpiresAt) < new Date()) {
+      res.status(410).send('<h3>Token persetujuan sudah kedaluwarsa. Silakan proses lewat Panel Super Admin.</h3>');
+      return;
+    }
+
+    const isApprove = action === 'approve';
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(`<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Konfirmasi RuangRT</title></head>
+<body style="font-family:system-ui,sans-serif;background:#F5F7F4;color:#202925;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;">
+  <div style="max-width:440px;width:100%;background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:24px;text-align:center;">
+    <h2 style="margin:0 0 8px;color:#173C35;">${isApprove ? 'Konfirmasi Setujui Lingkungan RT?' : 'Konfirmasi Tolak Pengajuan RT?'}</h2>
+    <p style="margin:0 0 20px;font-size:14px;color:#52605A;">
+      <strong>${escapeHtml(tenant.name)}</strong> (${escapeHtml(tenant.tenantCode)})
+    </p>
+    <form method="POST" action="/api/v1/platform/tenants/review" style="margin:0;">
+      <input type="hidden" name="token" value="${escapeHtml(rawToken)}" />
+      <input type="hidden" name="action" value="${escapeHtml(action)}" />
+      <button type="submit" style="width:100%;padding:12px 16px;border:0;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;color:#fff;background:${isApprove ? '#173C35' : '#DC2626'};">
+        ${isApprove ? 'Ya, Setujui & Aktifkan RT' : 'Ya, Tolak Pengajuan RT'}
+      </button>
+    </form>
+  </div>
+</body>
+</html>`);
+  } catch (error) {
+    console.error('Review confirmation error:', error);
+    res.status(500).send('<h3>Gagal memuat halaman konfirmasi persetujuan RT.</h3>');
+  }
+});
+
+// Step 2 (POST): Execute Approval / Rejection only after explicit form submission
+platformRouter.post('/tenants/review', async (req, res) => {
+  try {
+    const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const action = typeof req.body?.action === 'string' ? req.body.action.trim() : '';
+
+    if (!rawToken || !['approve', 'reject'].includes(action)) {
+      res.status(400).send('<h3>Permintaan persetujuan tidak valid.</h3>');
       return;
     }
 
@@ -69,14 +124,14 @@ platformRouter.get('/tenants/review', async (req, res) => {
         reviewedAt: new Date(),
         reviewTokenHash: null,
         reviewTokenExpiresAt: null,
-        reviewNote: `Diproses via tautan 1-klik (${action})`,
+        reviewNote: `Diproses via konfirmasi tautan (${action})`,
       })
       .where(eq(tenants.id, tenant.id));
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(`<!doctype html>
 <html lang="id">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Konfirmasi Rukunin</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Konfirmasi RuangRT</title></head>
 <body style="font-family:system-ui,sans-serif;background:#F5F7F4;color:#202925;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;">
   <div style="max-width:440px;width:100%;background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:24px;text-align:center;">
     <div style="font-size:32px;margin-bottom:8px;">${nextStatus === 'active' ? '✅' : '❌'}</div>
@@ -206,7 +261,7 @@ platformRouter.post('/wa/test', async (req: AuthRequest, res) => {
     }
     const ok = await sendWaMessage(
       target,
-      '✅ *Tes Koneksi Bot Rukunin*\nBot WhatsApp Super Admin berhasil terhubung dan siap mengirim notifikasi persetujuan RT.',
+      '✅ *Tes Koneksi Bot RuangRT*\nBot WhatsApp Super Admin berhasil terhubung dan siap mengirim notifikasi persetujuan RT.',
     );
     if (!ok) {
       res.status(400).json({

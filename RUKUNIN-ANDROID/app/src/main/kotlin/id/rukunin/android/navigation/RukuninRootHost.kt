@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
@@ -72,6 +74,7 @@ import id.rukunin.android.feature.profile.AccountSummaryHeaderCard
 import id.rukunin.android.feature.profile.LogoutConfirmationDialog
 import id.rukunin.android.feature.profile.ProfileEditContent
 import id.rukunin.android.feature.profile.QrisSettingsContent
+import id.rukunin.android.feature.profile.RtManagementContent
 import id.rukunin.android.feature.profile.TenantSwitchContent
 import id.rukunin.android.feature.residents.ResidentsRoute
 import id.rukunin.android.feature.siaga.dashboard.SiagaDashboardRoute
@@ -88,6 +91,8 @@ private enum class FigmaTab(val label: String, val icon: ImageVector) {
 private enum class ProfileHubRoute {
     MENU_HUB,
     RESIDENTS,
+    HOUSE_MAP,
+    RT_MANAGEMENT,
     ANNOUNCEMENTS,
     NEWS,
     EDIT_PROFILE,
@@ -384,7 +389,7 @@ private fun ProfileAndMenuHost(
                             modifier = Modifier.weight(1f),
                         )
                         id.rukunin.android.core.designsystem.components.RukuninResidentActionCard(
-                            title = "Rukunin Siaga",
+                            title = "RuangRT Siaga",
                             subtitle = "Walkie & SOS warga",
                             icon = Icons.Rounded.RadioButtonChecked,
                             onClick = onOpenSiaga,
@@ -407,6 +412,13 @@ private fun ProfileAndMenuHost(
                             onClick = { onNavigate(ProfileHubRoute.RESIDENTS) },
                             showDivider = true,
                         )
+                        RukuninMenuListItem(
+                            title = "Peta Rumah Warga",
+                            subtitle = "Lihat pin peta lokasi & cari rumah warga per RT",
+                            icon = Icons.Rounded.Map,
+                            onClick = { onNavigate(ProfileHubRoute.HOUSE_MAP) },
+                            showDivider = true,
+                        )
                     }
                     RukuninMenuListItem(
                         title = "Pengumuman Lingkungan",
@@ -424,7 +436,7 @@ private fun ProfileAndMenuHost(
                     )
                     RukuninMenuListItem(
                         title = "Profil & Nomor HP",
-                        subtitle = "Ubah nama tampilan dan kontak akun",
+                        subtitle = if (isManagement) "Ubah nama tampilan dan kontak akun" else "Ubah profil, kontak & titik lokasi rumah",
                         icon = Icons.Rounded.Person,
                         onClick = { onNavigate(ProfileHubRoute.EDIT_PROFILE) },
                         showDivider = false,
@@ -438,6 +450,13 @@ private fun ProfileAndMenuHost(
                         color = RukuninColors.MutedSlate,
                     )
                     RukuninCard(contentPadding = PaddingValues(0.dp)) {
+                        RukuninMenuListItem(
+                            title = "Persetujuan Warga, Undangan & Iuran",
+                            subtitle = "ACC warga baru, buat kode undangan & kelola tarif iuran RT",
+                            icon = Icons.Rounded.ManageAccounts,
+                            onClick = { onNavigate(ProfileHubRoute.RT_MANAGEMENT) },
+                            showDivider = true,
+                        )
                         RukuninMenuListItem(
                             title = "QRIS & Rekening Bank RT",
                             subtitle = "Upload gambar QRIS DANA/Bisnis dan info transfer",
@@ -493,8 +512,38 @@ private fun ProfileAndMenuHost(
                 onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
             )
             Box(modifier = Modifier.weight(1f)) {
-                ResidentsRoute(showHeader = false)
+                ResidentsRoute(
+                    showHeader = false,
+                    initialShowMap = false,
+                    tenantId = active.tenantId,
+                    tenantLabel = active.tenantName,
+                    canEditPin = canManagePaymentSettings,
+                )
             }
+        }
+
+        ProfileHubRoute.HOUSE_MAP -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Peta Rumah Warga",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            Box(modifier = Modifier.weight(1f)) {
+                ResidentsRoute(
+                    showHeader = false,
+                    initialShowMap = true,
+                    tenantId = active.tenantId,
+                    tenantLabel = active.tenantName,
+                    canEditPin = canManagePaymentSettings,
+                )
+            }
+        }
+
+        ProfileHubRoute.RT_MANAGEMENT -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Kelola RT, Undangan & Iuran",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            RtManagementContent(session = session)
         }
 
         ProfileHubRoute.ANNOUNCEMENTS -> Column(modifier = Modifier.fillMaxSize()) {

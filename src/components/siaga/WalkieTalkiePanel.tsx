@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  History,
   Mic,
   MicOff,
   Radio,
   ShieldAlert,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
   Wifi,
@@ -12,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiJson } from '../../lib/firebase.ts';
 import type { SiagaConnectionState } from '../../hooks/useSiagaRealtime.ts';
+import { Modal } from '../UIPrimitives.tsx';
 import {
   formatRelativeTimeId,
   type SiagaActiveFloor,
@@ -87,6 +90,11 @@ function playRadioChirp(type: 'start' | 'end' | 'error') {
   }
 }
 
+type PttTxLifecycleState = 'IDLE' | 'REQUESTING' | 'TRANSMITTING' | 'STOPPING';
+
+const FLOOR_REQUEST_TIMEOUT_MS = 5000;
+const MAX_SEEN_PACKET_IDS = 512;
+
 export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   groups,
   selectedGroupId,
@@ -104,7 +112,7 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
     activeGroup?.channels[0]?.id ?? '',
   );
   const [muted, setMuted] = useState(false);
-  const [volume, setVolume] = useState(0.85);
+  const [volume, setVolume] = useState(1.0);
   const [emergencyPriority, setEmergencyPriority] = useState(false);
   const [isRequesting, setIsRequesting] = useState(false);
   const [isTransmitting, setIsTransmitting] = useState(false);
@@ -114,6 +122,8 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   const [sessions, setSessions] = useState<PttSessionRecord[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [receivingAudioFrom, setReceivingAudioFrom] = useState<string | null>(null);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
 
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
@@ -125,12 +135,19 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   const seqRef = useRef<number>(0);
   const mutedRef = useRef(muted);
   const volumeRef = useRef(volume);
+  const txStateRef = useRef<PttTxLifecycleState>('IDLE');
+  const isUserHoldingRef = useRef<boolean>(false);
+  const activeClientSessionIdRef = useRef<string | null>(null);
+  const activeServerSessionIdRef = useRef<string>('');
+  const requestTimeoutRef = useRef<number | null>(null);
+  const seenPacketIdsRef = useRef<Set<string>>(new Set());
   const transmittingRef = useRef(false);
   const selectedChannelRef = useRef(selectedChannelId);
   const audioQueueRef = useRef<Array<{ blob: Blob }>>([]);
   const isPlayingQueueRef = useRef(false);
   const rxAudioCtxRef = useRef<AudioContext | null>(null);
   const rxGainRef = useRef<GainNode | null>(null);
+  const rxCompressorRef = useRef<DynamicsCompressorNode | null>(null);
   const rxNextTimeRef = useRef<number>(0);
   const rxTimeoutRef = useRef<number | null>(null);
 
@@ -140,7 +157,8 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
 
   useEffect(() => {
     if (rxGainRef.current && rxAudioCtxRef.current) {
-      rxGainRef.current.gain.setValueAtTime(muted ? 0 : volume, rxAudioCtxRef.current.currentTime);
+      const target = muted || txStateRef.current !== 'IDLE' ? 0 : volume * 1.85;
+      rxGainRef.current.gain.setValueAtTime(target, rxAudioCtxRef.current.currentTime);
     }
   }, [muted, volume]);
 
@@ -176,15 +194,24 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   const isMeSpeakingFloor =
     Boolean(currentFloor) && currentFloor?.speakerUserId === currentUserId;
 
+  const activeChannel = activeGroup?.channels.find((c) => c.id === selectedChannelId) ?? null;
   const myMembership = activeGroup?.myMembership ?? null;
-  const canPtt =
+  const isBroadcastSpeaker =
     userRole === 'rt_chair' ||
-    (myMembership ? myMembership.canPtt && !myMembership.isMutedByAdmin && myMembership.groupRole !== 'listener_only' : true);
-  const canOverride =
-    userRole === 'rt_chair' ||
-    Boolean(myMembership?.canOverridePtt) ||
+    userRole === 'staff' ||
+    userRole === 'treasurer' ||
     myMembership?.groupRole === 'group_admin' ||
     myMembership?.groupRole === 'coordinator';
+  const isChannelAdminOnly = activeChannel ? activeChannel.pttAdminOnly !== false : true;
+  const canPtt =
+    (!isChannelAdminOnly || isBroadcastSpeaker) &&
+    (isBroadcastSpeaker ||
+      (myMembership
+        ? myMembership.canPtt && !myMembership.isMutedByAdmin && myMembership.groupRole !== 'listener_only'
+        : false));
+  const canOverride =
+    isBroadcastSpeaker ||
+    Boolean(myMembership?.canOverridePtt);
 
   const stopLocalAudioCapture = useCallback(() => {
     if (rafRef.current !== null) {
@@ -221,25 +248,58 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
     setMicLevel(0);
   }, []);
 
-  const stopTransmit = useCallback(() => {
-    if (!transmittingRef.current && !isRequesting) return;
-    transmittingRef.current = false;
-    setIsTransmitting(false);
-    setIsRequesting(false);
-    stopLocalAudioCapture();
-    playRadioChirp('end');
-
-    const chId = selectedChannelRef.current;
-    if (chId) {
-      const sent = sendWsEvent('ptt.stopped', { channel_id: chId });
-      if (!sent) {
-        void apiJson('/api/v1/siaga/ptt/floor/release', {
-          method: 'POST',
-          body: JSON.stringify({ channelId: chId }),
-        }).catch(() => {});
+  const stopTransmit = useCallback(
+    (reason = 'user_release', notifyServer = true) => {
+      isUserHoldingRef.current = false;
+      const prevState = txStateRef.current;
+      if (prevState === 'IDLE' || prevState === 'STOPPING') {
+        return;
       }
-    }
-  }, [isRequesting, sendWsEvent, stopLocalAudioCapture]);
+
+      txStateRef.current = 'STOPPING';
+      const sessionId = activeClientSessionIdRef.current ?? '';
+      activeClientSessionIdRef.current = null;
+      activeServerSessionIdRef.current = '';
+
+      if (requestTimeoutRef.current !== null) {
+        window.clearTimeout(requestTimeoutRef.current);
+        requestTimeoutRef.current = null;
+      }
+
+      console.info(`[Siaga PTT Web] State ${prevState} -> STOPPING reason=${reason} session=${sessionId}`);
+      transmittingRef.current = false;
+      setIsTransmitting(false);
+      setIsRequesting(false);
+      stopLocalAudioCapture();
+      if (prevState === 'TRANSMITTING') {
+        playRadioChirp('end');
+      }
+
+      const chId = selectedChannelRef.current;
+      if (notifyServer && chId) {
+        const sent = sendWsEvent('ptt.stopped', {
+          channel_id: chId,
+          ...(sessionId ? { client_session_id: sessionId } : {}),
+        });
+        if (!sent) {
+          void apiJson('/api/v1/siaga/ptt/floor/release', {
+            method: 'POST',
+            body: JSON.stringify({ channelId: chId }),
+          }).catch(() => {});
+        }
+      }
+
+      txStateRef.current = 'IDLE';
+      if (rxGainRef.current && rxAudioCtxRef.current) {
+        rxGainRef.current.gain.setValueAtTime(
+          mutedRef.current ? 0 : volumeRef.current * 1.85,
+          rxAudioCtxRef.current.currentTime,
+        );
+      }
+      console.info(`[Siaga PTT Web] State STOPPING -> IDLE reason=${reason}`);
+    },
+    [sendWsEvent, stopLocalAudioCapture],
+  );
 
   const startLocalAudioCapture = useCallback(
     async (channelId: string) => {
@@ -304,10 +364,20 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
         seqRef.current = 0;
 
         const flushPcmChunk = (samples: number[]) => {
-          if (!transmittingRef.current || samples.length === 0) return;
+          if (
+            !transmittingRef.current ||
+            txStateRef.current !== 'TRANSMITTING' ||
+            !isUserHoldingRef.current ||
+            samples.length === 0
+          ) {
+            return;
+          }
           const int16 = new Int16Array(samples.length);
           for (let i = 0; i < samples.length; i += 1) {
-            const clamped = Math.max(-1, Math.min(1, samples[i]));
+            // Soft-limited 1.45x capture speech boost prevents quiet mic & clipping
+            const boosted = samples[i] * 1.45;
+            const limited = Math.abs(boosted) > 0.75 ? Math.tanh(boosted) * 0.96 : boosted;
+            const clamped = Math.max(-1, Math.min(1, limited));
             int16[i] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
           }
           const bytes = new Uint8Array(int16.buffer);
@@ -317,7 +387,10 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
           }
           const base64 = window.btoa(binary);
           seqRef.current += 1;
+          const packetId = `${activeServerSessionIdRef.current || activeClientSessionIdRef.current || 'web'}:${seqRef.current}:${Math.random().toString(36).slice(2, 8)}`;
           sendWsEvent('ptt.audio_chunk', {
+            packet_id: packetId,
+            client_session_id: activeClientSessionIdRef.current ?? undefined,
             channel_id: channelId,
             mime_type: 'audio/pcm;rate=16000',
             chunk: base64,
@@ -384,24 +457,60 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
     audio.play().catch(cleanup);
   }, []);
 
-  // Listen to WS PTT events
+  // Listen to WS PTT events with strict state machine + packet dedup
   useEffect(() => {
     return subscribe((envelope) => {
       if (envelope.event === 'ptt.granted') {
         const chId = String(envelope.data.channel_id ?? '');
-        if (chId === selectedChannelRef.current) {
-          setIsRequesting(false);
-          transmittingRef.current = true;
-          setIsTransmitting(true);
-          setFeedback(null);
-          playRadioChirp('start');
-          void startLocalAudioCapture(chId);
+        const grantedClientSess = String(envelope.data.client_session_id ?? '');
+        const serverSess = String(envelope.data.ptt_session_id ?? '');
+
+        if (requestTimeoutRef.current !== null) {
+          window.clearTimeout(requestTimeoutRef.current);
+          requestTimeoutRef.current = null;
         }
-      } else if (envelope.event === 'ptt.denied') {
+
+        const sessionMatches =
+          !grantedClientSess || grantedClientSess === activeClientSessionIdRef.current;
+
+        // CRITICAL: Only open microphone if user is STILL holding button in REQUESTING state
+        if (
+          chId !== selectedChannelRef.current ||
+          txStateRef.current !== 'REQUESTING' ||
+          !isUserHoldingRef.current ||
+          !sessionMatches
+        ) {
+          console.warn(
+            `[Siaga PTT Web] Rejected stale ptt.granted session=${serverSess} state=${txStateRef.current} holding=${isUserHoldingRef.current}; releasing server floor`,
+          );
+          sendWsEvent('ptt.stopped', {
+            channel_id: chId,
+            ...(grantedClientSess ? { client_session_id: grantedClientSess } : {}),
+          });
+          return;
+        }
+
+        txStateRef.current = 'TRANSMITTING';
+        activeServerSessionIdRef.current = serverSess;
         setIsRequesting(false);
-        transmittingRef.current = false;
-        setIsTransmitting(false);
-        stopLocalAudioCapture();
+        transmittingRef.current = true;
+        setIsTransmitting(true);
+        setFeedback(null);
+        if (rxGainRef.current && rxAudioCtxRef.current) {
+          rxGainRef.current.gain.setValueAtTime(0, rxAudioCtxRef.current.currentTime);
+        }
+        console.info(`[Siaga PTT Web] State REQUESTING -> TRANSMITTING session=${serverSess} channel=${chId}`);
+        playRadioChirp('start');
+        void startLocalAudioCapture(chId);
+      } else if (envelope.event === 'ptt.denied') {
+        const deniedClientSess = String(envelope.data.client_session_id ?? '');
+        if (
+          txStateRef.current !== 'REQUESTING' ||
+          (deniedClientSess && deniedClientSess !== activeClientSessionIdRef.current)
+        ) {
+          return;
+        }
+        stopTransmit('floor_denied', false);
         playRadioChirp('error');
         const reason = String(envelope.data.reason ?? '');
         const speaker = envelope.data.current_speaker_name
@@ -412,17 +521,23 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
           text:
             reason === 'CHANNEL_BUSY'
               ? `Saluran sedang digunakan oleh ${speaker}. Tunggu hingga selesai.`
-              : reason === 'PTT_MUTED_OR_FORBIDDEN'
-                ? 'Akun Anda sedang dibatasi untuk berbicara di grup ini.'
-                : 'Gagal mengambil hak bicara saluran.',
+              : reason === 'PTT_ADMIN_ONLY_CHANNEL'
+                ? 'Kanal ini mode Siaran Pengurus RT. Hanya admin/pengurus yang dapat berbicara di Walkie-Talkie.'
+                : reason === 'PTT_MUTED_OR_FORBIDDEN'
+                  ? 'Akun Anda sedang dibatasi untuk berbicara di grup ini.'
+                  : 'Gagal mengambil hak bicara saluran.',
         });
       } else if (envelope.event === 'ptt.stopped') {
         const chId = String(envelope.data.channel_id ?? '');
         const speakerId = String(envelope.data.speaker_user_id ?? '');
-        if (chId === selectedChannelRef.current && speakerId === currentUserId && transmittingRef.current) {
-          transmittingRef.current = false;
-          setIsTransmitting(false);
-          stopLocalAudioCapture();
+        const stoppedClientSess = String(envelope.data.client_session_id ?? '');
+        const matchesMine =
+          chId === selectedChannelRef.current &&
+          speakerId === currentUserId &&
+          txStateRef.current !== 'IDLE' &&
+          (!stoppedClientSess || stoppedClientSess === activeClientSessionIdRef.current);
+        if (matchesMine) {
+          stopTransmit('server_stopped', false);
           const reason = String(envelope.data.termination_reason ?? '');
           if (reason === 'max_duration') {
             setFeedback({ kind: 'info', text: 'Batas durasi transmisi otomatis tercapai.' });
@@ -437,6 +552,23 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
       } else if (envelope.event === 'ptt.audio_chunk') {
         const chId = String(envelope.data.channel_id ?? '');
         if (chId !== selectedChannelRef.current) return;
+        const speakerUserId = String(envelope.data.speaker_user_id ?? '');
+        if (txStateRef.current !== 'IDLE' || (speakerUserId && speakerUserId === currentUserId)) return;
+
+        const packetId =
+          String(envelope.data.packet_id ?? '').trim() ||
+          String(envelope.event_id ?? '').trim() ||
+          `${String(envelope.data.ptt_session_id ?? '')}:${chId}:${speakerUserId}:${String(envelope.data.seq ?? '')}`;
+
+        if (seenPacketIdsRef.current.has(packetId)) {
+          return;
+        }
+        seenPacketIdsRef.current.add(packetId);
+        if (seenPacketIdsRef.current.size > MAX_SEEN_PACKET_IDS) {
+          const oldest = seenPacketIdsRef.current.values().next().value;
+          if (oldest) seenPacketIdsRef.current.delete(oldest);
+        }
+
         const speakerName = String(envelope.data.speaker_name ?? 'Anggota');
         const b64 = String(envelope.data.chunk ?? '');
         const mime = String(envelope.data.mime_type ?? 'audio/webm');
@@ -465,10 +597,18 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
             if (!rxAudioCtxRef.current || rxAudioCtxRef.current.state === 'closed') {
               const ctx = new AudioCtx();
               const gain = ctx.createGain();
-              gain.gain.value = mutedRef.current ? 0 : volumeRef.current;
-              gain.connect(ctx.destination);
+              gain.gain.value = mutedRef.current ? 0 : volumeRef.current * 1.85;
+              const comp = ctx.createDynamicsCompressor();
+              comp.threshold.setValueAtTime(-18, ctx.currentTime);
+              comp.knee.setValueAtTime(12, ctx.currentTime);
+              comp.ratio.setValueAtTime(8, ctx.currentTime);
+              comp.attack.setValueAtTime(0.004, ctx.currentTime);
+              comp.release.setValueAtTime(0.14, ctx.currentTime);
+              gain.connect(comp);
+              comp.connect(ctx.destination);
               rxAudioCtxRef.current = ctx;
               rxGainRef.current = gain;
+              rxCompressorRef.current = comp;
               rxNextTimeRef.current = 0;
             }
             const ctx = rxAudioCtxRef.current;
@@ -487,8 +627,8 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
             src.connect(rxGainRef.current ?? ctx.destination);
 
             const now = ctx.currentTime;
-            if (rxNextTimeRef.current < now - 0.5 || rxNextTimeRef.current < now) {
-              rxNextTimeRef.current = now + 0.04;
+            if (rxNextTimeRef.current < now - 0.35 || rxNextTimeRef.current < now) {
+              rxNextTimeRef.current = now + 0.03;
             }
             src.start(rxNextTimeRef.current);
             rxNextTimeRef.current += audioBuf.duration;
@@ -505,7 +645,7 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
         }
       }
     });
-  }, [currentUserId, loadSessions, playNextQueuedChunk, startLocalAudioCapture, stopLocalAudioCapture, subscribe]);
+  }, [currentUserId, disableIncomingPlayback, loadSessions, playNextQueuedChunk, sendWsEvent, startLocalAudioCapture, stopTransmit, subscribe]);
 
   // Countdown timer for active floor
   useEffect(() => {
@@ -522,23 +662,61 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
     return () => window.clearInterval(id);
   }, [currentFloor]);
 
+  // Stop safely on connection drop, window blur, tab switch, or page unmount
+  useEffect(() => {
+    if (connectionState !== 'connected' && txStateRef.current !== 'IDLE') {
+      stopTransmit('connection_lost', false);
+    }
+  }, [connectionState, stopTransmit]);
+
+  useEffect(() => {
+    const handleBlurOrHidden = () => {
+      if (txStateRef.current !== 'IDLE' || isUserHoldingRef.current) {
+        stopTransmit('focus_lost', true);
+      }
+    };
+    const handleVisibility = () => {
+      if (document.hidden) handleBlurOrHidden();
+    };
+    window.addEventListener('blur', handleBlurOrHidden);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('blur', handleBlurOrHidden);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [stopTransmit]);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
       if (rxTimeoutRef.current !== null) window.clearTimeout(rxTimeoutRef.current);
+      if (requestTimeoutRef.current !== null) window.clearTimeout(requestTimeoutRef.current);
+      stopTransmit('unmount', true);
       if (rxAudioCtxRef.current) {
         void rxAudioCtxRef.current.close().catch(() => {});
         rxAudioCtxRef.current = null;
         rxGainRef.current = null;
+        rxCompressorRef.current = null;
       }
-      stopLocalAudioCapture();
     };
-  }, [stopLocalAudioCapture]);
+  }, [stopTransmit]);
 
   const startTransmit = useCallback(() => {
-    if (!activeGroup || !selectedChannelId || isTransmitting || isRequesting) return;
+    if (!activeGroup || !selectedChannelId || txStateRef.current !== 'IDLE') return;
     if (!canPtt) {
-      setFeedback({ kind: 'error', text: 'Izin bicara PTT tidak aktif pada grup ini.' });
+      setFeedback({
+        kind: 'error',
+        text: isChannelAdminOnly && !isBroadcastSpeaker
+          ? 'Mode Channel Pengurus aktif: hanya Admin/Pengurus RT yang dapat berbicara di Walkie-Talkie.'
+          : 'Izin bicara PTT tidak aktif pada grup ini.',
+      });
+      return;
+    }
+    if (isSomeoneElseSpeaking && !(emergencyPriority && canOverride)) {
+      setFeedback({
+        kind: 'error',
+        text: `Saluran sedang digunakan oleh ${currentFloor?.speakerName ?? 'anggota lain'}. Tunggu hingga selesai.`,
+      });
       return;
     }
     if (connectionState !== 'connected') {
@@ -549,36 +727,56 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
       return;
     }
 
+    const clientSessionId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    txStateRef.current = 'REQUESTING';
+    isUserHoldingRef.current = true;
+    activeClientSessionIdRef.current = clientSessionId;
     setFeedback(null);
     setIsRequesting(true);
+    console.info(`[Siaga PTT Web] State IDLE -> REQUESTING session=${clientSessionId} channel=${selectedChannelId}`);
+
     const sent = sendWsEvent('ptt.request', {
       group_id: activeGroup.id,
       channel_id: selectedChannelId,
       priority: emergencyPriority && canOverride ? 'emergency' : 'normal',
-      client_session_id:
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `${Date.now()}`,
+      client_session_id: clientSessionId,
     });
 
     if (!sent) {
-      setIsRequesting(false);
+      stopTransmit('ws_send_failed', false);
       setFeedback({ kind: 'error', text: 'Saluran real-time belum tersambung.' });
+      return;
     }
+
+    if (requestTimeoutRef.current !== null) window.clearTimeout(requestTimeoutRef.current);
+    requestTimeoutRef.current = window.setTimeout(() => {
+      if (txStateRef.current === 'REQUESTING' && activeClientSessionIdRef.current === clientSessionId) {
+        stopTransmit('request_timeout', true);
+        setFeedback({ kind: 'error', text: 'Server tidak merespons permintaan bicara. Coba lagi.' });
+      }
+    }, FLOOR_REQUEST_TIMEOUT_MS);
   }, [
     activeGroup,
     canOverride,
     canPtt,
     connectionState,
+    currentFloor?.speakerName,
     emergencyPriority,
-    isRequesting,
-    isTransmitting,
+    isBroadcastSpeaker,
+    isChannelAdminOnly,
+    isSomeoneElseSpeaking,
     selectedChannelId,
     sendWsEvent,
+    stopTransmit,
   ]);
 
   // Spacebar Push-to-Talk support when focus is not in an input/textarea
   useEffect(() => {
+    if (!canPtt) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -599,273 +797,227 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [startTransmit, stopTransmit]);
-
-  const activeChannel = activeGroup?.channels.find((c) => c.id === selectedChannelId) ?? null;
+  }, [canPtt, startTransmit, stopTransmit]);
 
   return (
-    <div className="space-y-6">
-      {/* Selector & Audio Controls Bar */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
-            <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">Grup Siaga</label>
-              <select
-                value={activeGroup?.id ?? ''}
-                onChange={(e) => onSelectGroup(e.target.value)}
-                disabled={isTransmitting}
-                className="w-full min-h-[42px] rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#1F2937] focus:outline-none focus:border-[#2E765D]"
-              >
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">Saluran Radio (Kanal)</label>
-              <select
-                value={selectedChannelId}
-                onChange={(e) => setSelectedChannelId(e.target.value)}
-                disabled={isTransmitting}
-                className="w-full min-h-[42px] rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#1F2937] focus:outline-none focus:border-[#2E765D]"
-              >
-                {(activeGroup?.channels ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.channelCode} · {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+    <div className="rukunin-card-action rukunin-motif-siaga rounded-2xl border bg-white h-[calc(100dvh-10.5rem)] lg:h-[calc(100dvh-8.5rem)] min-h-[420px] max-h-[720px] p-4 sm:p-6 flex flex-col justify-between overflow-hidden">
+      {/* Compact Top Bar: Channel Status + Icon Triggers (Mute, Settings, History) */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setSettingsModalOpen(true)}
+          className="min-w-0 inline-flex items-center gap-2 rounded-xl border border-[#DCE6E1] bg-[#F6FAF8] hover:bg-[#ECF4F0] px-3 py-2 text-xs font-semibold text-[#173C35] transition-colors cursor-pointer"
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              connectionState === 'connected' ? 'bg-[#3F826A]' : 'bg-[#D66D6D]'
+            }`}
+          />
+          <Radio className="w-3.5 h-3.5 text-[#2E765D] shrink-0" />
+          <span className="truncate">
+            {activeChannel ? `${activeChannel.channelCode} · ${activeChannel.name}` : 'Pilih Kanal'}
+          </span>
+        </button>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2 lg:pt-5">
-            <button
-              type="button"
-              onClick={() => setMuted((prev) => !prev)}
-              className={`min-h-[42px] px-3.5 rounded-lg border text-xs font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
-                muted
-                  ? 'border-[#DC2626]/40 bg-red-50 text-[#DC2626]'
-                  : 'border-[#E2E8F0] bg-white text-[#1F2937] hover:bg-[#F5F7F4]'
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMuted((prev) => !prev)}
+            title={muted ? 'Aktifkan Speaker' : 'Bisukan Speaker'}
+            aria-label={muted ? 'Aktifkan Speaker' : 'Bisukan Speaker'}
+            className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border transition-colors ${
+              muted
+                ? 'border-[#DC2626]/35 bg-red-50 text-[#DC2626]'
+                : 'border-[#DCE6E1] bg-white text-[#173C35] hover:bg-[#F3F7F5]'
+            }`}
+          >
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            title="Pengaturan Kanal & Audio"
+            aria-label="Pengaturan Kanal & Audio"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[#DCE6E1] bg-white text-[#173C35] hover:bg-[#F3F7F5] transition-colors"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setHistoryModalOpen(true);
+              void loadSessions();
+            }}
+            title="Riwayat Transmisi"
+            aria-label="Lihat Riwayat Transmisi"
+            className="min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DCE6E1] bg-white text-[#173C35] hover:bg-[#F3F7F5] text-xs font-semibold transition-colors"
+          >
+            <History className="w-4 h-4 text-[#2E765D]" />
+            <span className="hidden sm:inline">Riwayat</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Pure Centered Walkie-Talkie Stage (No Scroll) */}
+      <div className="flex-1 flex flex-col items-center justify-center text-center gap-5 py-2">
+        {/* Compact Status Pill */}
+        <div className="inline-flex items-center gap-2 rounded-full border border-[#DCE6E1] bg-[#F5F9F7] px-3.5 py-1.5 text-xs font-semibold text-[#173C35]">
+          {isTransmitting || isMeSpeakingFloor ? (
+            <>
+              <span className="w-2 h-2 rounded-full bg-[#DC2626] animate-pulse" />
+              <span className="text-[#DC2626]">
+                Sedang Menyiarkan · {remainingSec} dtk
+              </span>
+            </>
+          ) : isSomeoneElseSpeaking && currentFloor ? (
+            <>
+              <span className="w-2 h-2 rounded-full bg-[#2E765D] animate-pulse" />
+              <span className="text-[#2E765D]">
+                {currentFloor.speakerName} berbicara ({remainingSec} dtk)
+              </span>
+            </>
+          ) : connectionState !== 'connected' ? (
+            <>
+              <WifiOff className="w-3.5 h-3.5 text-[#DC2626]" />
+              <span className="text-[#DC2626]">
+                {connectionState === 'connecting' ? 'Menyambungkan...' : 'Offline'}
+              </span>
+            </>
+          ) : !canPtt && isChannelAdminOnly && !isBroadcastSpeaker ? (
+            <>
+              <Wifi className="w-3.5 h-3.5 text-[#2E765D]" />
+              <span>Mode Dengar · Siaran Pengurus RT</span>
+            </>
+          ) : (
+            <>
+              <Wifi className="w-3.5 h-3.5 text-[#2E765D]" />
+              <span>Saluran Siap · Tahan tombol untuk bicara</span>
+            </>
+          )}
+        </div>
+
+        {/* Big Circular Tactile Walkie-Talkie Button */}
+        <div className="relative flex items-center justify-center my-1">
+          {isTransmitting && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-[-14px] rounded-full border-4 border-[#DC2626]/30 animate-ping"
+            />
+          )}
+          {isSomeoneElseSpeaking && !isTransmitting && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-[-12px] rounded-full border-4 border-[#2E765D]/35 animate-pulse"
+            />
+          )}
+          <button
+            type="button"
+            disabled={!canPtt || connectionState !== 'connected'}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore capture failure on unsupported environments
+              }
+              startTransmit();
+            }}
+            onPointerUp={(e) => {
+              e.preventDefault();
+              stopTransmit('pointer_up');
+            }}
+            onPointerCancel={() => stopTransmit('pointer_cancel')}
+            onLostPointerCapture={() => stopTransmit('lost_pointer_capture')}
+            onContextMenu={(e) => e.preventDefault()}
+            aria-label="Tekan dan tahan untuk berbicara di Walkie-Talkie"
+            className={`relative z-10 select-none touch-none w-52 h-52 sm:w-56 sm:h-56 rounded-full flex flex-col items-center justify-center gap-2 transition-all border-4 focus:outline-none ${
+              !canPtt || connectionState !== 'connected'
+                ? 'bg-[#E6EEEA] border-[#CBD8D1] text-[#64748B] cursor-not-allowed ring-8 ring-[#F1F6F3]'
+                : isTransmitting
+                  ? 'bg-[#DC2626] border-white text-white scale-95 shadow-xl ring-8 ring-[#FECACA]'
+                  : isSomeoneElseSpeaking && !(emergencyPriority && canOverride)
+                    ? 'bg-[#F4F8F6] border-[#CBD8D1] text-[#64748B] ring-8 ring-[#EFF5F2]'
+                    : 'bg-[#173C35] hover:bg-[#1f5148] active:scale-95 border-[#C2E5D5] text-white shadow-lg ring-8 ring-[#2E765D]/15 cursor-pointer'
+            }`}
+          >
+            {canPtt ? <Mic className="w-11 h-11" /> : <MicOff className="w-11 h-11" />}
+            <span className="text-base font-bold tracking-wide">
+              {!canPtt && isChannelAdminOnly && !isBroadcastSpeaker
+                ? 'MODE DENGAR'
+                : isRequesting
+                  ? 'MEMINTA...'
+                  : isTransmitting
+                    ? 'LEPAS SELESAI'
+                    : 'TAHAN BICARA'}
+            </span>
+            <span className="text-xs opacity-85 tabular-nums">
+              {!canPtt && isChannelAdminOnly && !isBroadcastSpeaker
+                ? 'Khusus Pengurus'
+                : isTransmitting
+                  ? `${remainingSec} detik`
+                  : receivingAudioFrom
+                    ? 'Menerima Audio...'
+                    : 'Tekan & Tahan'}
+            </span>
+          </button>
+        </div>
+
+        {/* Minimal Signal Meter */}
+        <div className="w-44">
+          <div className="h-1.5 rounded-full bg-[#E4ECE8] overflow-hidden">
+            <div
+              className={`h-full transition-all duration-75 ${
+                isTransmitting ? 'bg-[#2E765D]' : 'bg-transparent'
               }`}
-            >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              <span>{muted ? 'Speaker Bisu' : 'Speaker Aktif'}</span>
-            </button>
-
-            <div className="flex items-center gap-2 min-w-[130px]">
-              <span className="text-xs text-[#64748B] whitespace-nowrap">Vol</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={volume}
-                onChange={(e) => setVolume(Number(e.target.value))}
-                disabled={muted}
-                aria-label="Volume speaker walkie-talkie"
-                className="w-24 accent-[#2E765D]"
-              />
-            </div>
-
-            {canOverride && (
-              <label className="inline-flex items-center gap-2 min-h-[42px] px-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] cursor-pointer text-xs font-medium text-[#1F2937] whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={emergencyPriority}
-                  onChange={(e) => setEmergencyPriority(e.target.checked)}
-                  className="accent-[#DC2626] w-4 h-4"
-                />
-                <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626]" />
-                <span>Prioritas Darurat</span>
-              </label>
-            )}
+              style={{ width: `${isTransmitting ? Math.max(10, micLevel) : 0}%` }}
+            />
           </div>
         </div>
       </div>
 
-      {/* Main Walkie-Talkie Console */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] bg-white p-6 flex flex-col items-center text-center">
-          {/* Channel Status Header */}
-          <div className="w-full flex items-center justify-between gap-2 pb-4 border-b border-[#F1F5F9] text-xs">
-            <div className="inline-flex items-center gap-2 text-[#173C35] font-semibold">
-              <Radio className="w-4 h-4 text-[#2E765D]" />
-              <span>{activeChannel ? `${activeChannel.channelCode} — ${activeChannel.name}` : 'Pilih Kanal'}</span>
-            </div>
-            <div className="inline-flex items-center gap-1.5 font-medium">
-              {connectionState === 'connected' ? (
-                <>
-                  <Wifi className="w-3.5 h-3.5 text-[#2E765D]" />
-                  <span className="text-[#2E765D]">Online Real-time</span>
-                </>
-              ) : (
-                <>
-                  <WifiOff className="w-3.5 h-3.5 text-[#DC2626]" />
-                  <span className="text-[#DC2626]">
-                    {connectionState === 'connecting' ? 'Menyambungkan...' : 'Offline'}
-                  </span>
-                </>
-              )}
-            </div>
+      {/* Bottom Compact Feedback (only when error/info occurs) */}
+      <div className="min-h-[24px] flex items-center justify-center">
+        {feedback ? (
+          <div
+            className={`w-full max-w-md rounded-xl px-3 py-2 text-xs flex items-center justify-center gap-2 ${
+              feedback.kind === 'error'
+                ? 'bg-red-50 border border-[#DC2626]/25 text-[#DC2626]'
+                : 'bg-[#F5F7F4] border border-[#E2E8F0] text-[#475569]'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{feedback.text}</span>
           </div>
+        ) : (
+          <span className="text-[11px] text-[#64748B]">
+            {isChannelAdminOnly ? 'Kanal Siaran Pengurus' : 'Kanal Terbuka Warga'}
+            {emergencyPriority ? ' · Prioritas Darurat Aktif' : ''}
+          </span>
+        )}
+      </div>
 
-          {/* Active Speaker / Idle Readout */}
-          <div className="w-full mt-5 rounded-xl bg-[#F5F7F4] border border-[#E2E8F0] p-4 min-h-[84px] flex flex-col items-center justify-center">
-            {isTransmitting || isMeSpeakingFloor ? (
-              <>
-                <p className="text-xs font-semibold text-[#DC2626] uppercase tracking-wider">
-                  TRANSMISI AKTIF (TX) · BISA DIDENGAR GRUP
-                </p>
-                <p className="mt-1 text-base font-bold text-[#173C35]">
-                  Anda sedang berbicara {emergencyPriority ? '(Prioritas Darurat)' : ''}
-                </p>
-                <p className="mt-1 text-xs text-[#475569] tabular-nums">
-                  Sisa durasi saluran: <span className="font-semibold text-[#173C35]">{remainingSec} dtk</span>
-                </p>
-              </>
-            ) : isSomeoneElseSpeaking && currentFloor ? (
-              <>
-                <p className="text-xs font-semibold text-[#2E765D] uppercase tracking-wider">
-                  MENERIMA SUARA (RX){receivingAudioFrom ? ' · AUDIO MASUK' : ''}
-                </p>
-                <p className="mt-1 text-base font-bold text-[#173C35]">
-                  {currentFloor.speakerName} sedang berbicara
-                </p>
-                <p className="mt-1 text-xs text-[#475569] tabular-nums">
-                  Sisa slot bicara: {remainingSec} dtk
-                  {currentFloor.priority === 'emergency' ? ' · Prioritas Darurat' : ''}
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-xs font-medium text-[#64748B]">SALURAN SIAP (STANDBY)</p>
-                <p className="mt-1 text-sm font-semibold text-[#173C35]">
-                  Tidak ada yang berbicara saat ini
-                </p>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  Maks. {activeGroup?.pttMaxDurationSec ?? 30} detik per transmisi · Tahan tombol atau tekan Spasi
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* Tactile Circular PTT Hold Button */}
-          <div className="my-7 flex flex-col items-center">
-            <div className="relative flex items-center justify-center">
-              {isTransmitting && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-[-12px] rounded-full border-4 border-[#DC2626]/30 animate-ping"
-                />
-              )}
-              {isSomeoneElseSpeaking && !isTransmitting && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-[-10px] rounded-full border-4 border-[#2E765D]/35 animate-pulse"
-                />
-              )}
-              <button
-                type="button"
-                disabled={!canPtt || connectionState !== 'connected'}
-                onMouseDown={startTransmit}
-                onMouseUp={stopTransmit}
-                onMouseLeave={() => {
-                  if (isTransmitting || isRequesting) stopTransmit();
-                }}
-                onTouchStart={(e) => {
-                  e.preventDefault();
-                  startTransmit();
-                }}
-                onTouchEnd={(e) => {
-                  e.preventDefault();
-                  stopTransmit();
-                }}
-                onTouchCancel={stopTransmit}
-                aria-label="Tekan dan tahan untuk berbicara di Walkie-Talkie"
-                className={`relative z-10 select-none w-48 h-48 rounded-full flex flex-col items-center justify-center gap-2 transition-all border-4 focus:outline-none ${
-                  !canPtt || connectionState !== 'connected'
-                    ? 'bg-[#E2E8F0] border-[#CBD5E1] text-[#64748B] cursor-not-allowed ring-8 ring-[#F1F5F9]'
-                    : isTransmitting
-                      ? 'bg-[#DC2626] border-white text-white scale-95 shadow-xl ring-8 ring-[#FECACA]'
-                      : isSomeoneElseSpeaking && !(emergencyPriority && canOverride)
-                        ? 'bg-[#F8FAFC] border-[#CBD5E1] text-[#64748B] ring-8 ring-[#F1F5F9]'
-                        : 'bg-[#173C35] hover:bg-[#1f5148] active:scale-95 border-[#A7F3D0] text-white shadow-lg ring-8 ring-[#2E765D]/15 cursor-pointer'
-                }`}
-              >
-                {canPtt ? (
-                  <Mic className="w-10 h-10" />
-                ) : (
-                  <MicOff className="w-10 h-10" />
-                )}
-                <span className="text-sm font-bold tracking-wide">
-                  {isRequesting
-                    ? 'MEMINTA...'
-                    : isTransmitting
-                      ? 'LEPAS SELESAI'
-                      : 'TAHAN BICARA'}
-                </span>
-                <span className="text-[11px] opacity-80">
-                  {isTransmitting ? `${remainingSec} dtk` : 'PTT / Spasi'}
-                </span>
-              </button>
-            </div>
-
-            {/* Real Microphone Signal Meter */}
-            <div className="mt-5 w-56">
-              <div className="flex items-center justify-between text-[11px] text-[#64748B] mb-1">
-                <span>Level Mikrofon</span>
-                <span className="tabular-nums">{isTransmitting ? `${micLevel}%` : 'Siaga'}</span>
-              </div>
-              <div className="h-2 rounded-full bg-[#E2E8F0] overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-75 ${
-                    isTransmitting ? 'bg-[#2E765D]' : 'bg-[#CBD5E1]'
-                  }`}
-                  style={{ width: `${isTransmitting ? Math.max(8, micLevel) : 0}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {feedback && (
-            <div
-              className={`w-full rounded-lg px-3.5 py-2.5 text-xs flex items-center gap-2 text-left ${
-                feedback.kind === 'error'
-                  ? 'bg-red-50 border border-[#DC2626]/25 text-[#DC2626]'
-                  : 'bg-[#F5F7F4] border border-[#E2E8F0] text-[#475569]'
-              }`}
-            >
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{feedback.text}</span>
-            </div>
-          )}
-
-          <p className="mt-4 text-[11px] text-[#64748B] leading-relaxed">
-            Audio walkie-talkie disiarkan secara real-time (efemeral) dan tidak direkam permanen demi privasi warga.
-            Mode Wi-Fi Direct tanpa internet tersedia di aplikasi Android Rukunin Siaga.
-          </p>
-        </div>
-
-        {/* Recent PTT Session Metadata */}
-        <div className="lg:col-span-5 rounded-2xl border border-[#E2E8F0] bg-white p-5 flex flex-col">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
-            <div>
-              <h2 className="text-sm font-semibold text-[#173C35]">Riwayat Transmisi Saluran</h2>
-              <p className="text-xs text-[#64748B]">Metadata waktu & pembicara terakhir (tanpa rekaman audio).</p>
-            </div>
+      {/* Modal: Riwayat Transmisi Saluran */}
+      <Modal
+        open={historyModalOpen}
+        onClose={() => setHistoryModalOpen(false)}
+        title="Riwayat Transmisi Walkie-Talkie"
+        subtitle="Metadata waktu & pembicara terakhir (audio bersifat langsung dan tidak direkam)."
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-3">
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={() => void loadSessions()}
-              className="text-xs font-medium text-[#2E765D] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#2E765D] hover:underline"
             >
               Muat Ulang
             </button>
           </div>
 
-          <div className="mt-3 flex-1 overflow-y-auto max-h-[420px] divide-y divide-[#F1F5F9]">
+          <div className="divide-y divide-[#E8EFEA] max-h-[55dvh] overflow-y-auto">
             {loadingSessions ? (
               <p className="py-8 text-center text-xs text-[#64748B]">Memuat riwayat saluran...</p>
             ) : sessions.length === 0 ? (
@@ -885,7 +1037,7 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
                     </p>
                   </div>
                   <div className="text-right shrink-0 tabular-nums">
-                    <p className="font-medium text-[#173C35]">
+                    <p className="font-semibold text-[#173C35]">
                       {s.durationMs != null ? `${Math.max(1, Math.round(s.durationMs / 1000))} dtk` : 'Aktif'}
                     </p>
                     <p className="text-[11px] text-[#64748B]">
@@ -905,7 +1057,91 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
             )}
           </div>
         </div>
-      </div>
+      </Modal>
+
+      {/* Modal: Pengaturan Kanal & Audio */}
+      <Modal
+        open={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+        title="Pengaturan Kanal & Audio"
+        subtitle="Pilih grup, saluran radio, dan volume speaker Walkie-Talkie."
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#475569] mb-1.5">Grup Siaga</label>
+            <select
+              value={activeGroup?.id ?? ''}
+              onChange={(e) => onSelectGroup(e.target.value)}
+              disabled={isTransmitting}
+              className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm text-[#1F2937]"
+            >
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#475569] mb-1.5">Saluran Radio (Kanal)</label>
+            <select
+              value={selectedChannelId}
+              onChange={(e) => setSelectedChannelId(e.target.value)}
+              disabled={isTransmitting}
+              className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm text-[#1F2937]"
+            >
+              {(activeGroup?.channels ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.channelCode} · {c.name} ({c.pttAdminOnly !== false ? 'Channel Pengurus' : 'Terbuka'})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between text-xs font-semibold text-[#475569] mb-1.5">
+              <span>Volume Speaker</span>
+              <span className="tabular-nums">{muted ? 'Bisu' : `${Math.round(volume * 100)}%`}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={volume}
+              onChange={(e) => setVolume(Number(e.target.value))}
+              disabled={muted}
+              aria-label="Volume speaker walkie-talkie"
+              className="w-full accent-[#2E765D]"
+            />
+          </div>
+
+          {canOverride && (
+            <label className="flex items-center gap-2.5 min-h-[44px] px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] cursor-pointer text-xs font-semibold text-[#1F2937]">
+              <input
+                type="checkbox"
+                checked={emergencyPriority}
+                onChange={(e) => setEmergencyPriority(e.target.checked)}
+                className="accent-[#DC2626] w-4 h-4"
+              />
+              <ShieldAlert className="w-4 h-4 text-[#DC2626]" />
+              <span>Aktifkan Prioritas Darurat (Ambil Alih Saluran)</span>
+            </label>
+          )}
+
+          <div className="pt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(false)}
+              className="rukunin-btn-primary w-full sm:w-auto min-h-[42px] px-5 text-sm"
+            >
+              Selesai
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

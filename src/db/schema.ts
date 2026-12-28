@@ -86,6 +86,9 @@ export const households = pgTable(
       .references(() => tenants.id, { onDelete: 'cascade' }),
     houseCode: varchar('house_code', { length: 50 }).notNull(),
     addressDetail: text('address_detail'),
+    latitude: numeric('latitude', { precision: 10, scale: 7 }),
+    longitude: numeric('longitude', { precision: 10, scale: 7 }),
+    locationUpdatedAt: timestamp('location_updated_at', { withTimezone: true }),
     occupancyStatus: varchar('occupancy_status', { length: 20 }).default('occupied').notNull(), // occupied | vacant | inactive
     primaryResidentId: uuid('primary_resident_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -166,6 +169,9 @@ export const joinRequests = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     householdId: uuid('household_id').references(() => households.id, { onDelete: 'set null' }),
     requestedHouseCode: varchar('requested_house_code', { length: 50 }),
+    requestedAddressDetail: text('requested_address_detail'),
+    latitude: numeric('latitude', { precision: 10, scale: 7 }),
+    longitude: numeric('longitude', { precision: 10, scale: 7 }),
     fullName: varchar('full_name', { length: 150 }).notNull(),
     nik: varchar('nik', { length: 16 }),
     noKk: varchar('no_kk', { length: 16 }),
@@ -482,6 +488,7 @@ export const siagaChannels = pgTable(
     name: varchar('name', { length: 100 }).notNull(),
     channelCode: varchar('channel_code', { length: 50 }).notNull(),
     channelType: varchar('channel_type', { length: 30 }).default('ptt_voice').notNull(), // ptt_voice | emergency_override | text_only
+    pttAdminOnly: boolean('ptt_admin_only').default(true).notNull(),
     priorityLevel: smallint('priority_level').default(1).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -959,6 +966,48 @@ export const communityNews = pgTable(
   (t) => [
     index('community_news_published_idx').on(t.isPublished, t.publishedAt),
     index('community_news_tenant_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+export const rondaSchedules = pgTable(
+  'ronda_schedules',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    dayOfWeek: smallint('day_of_week').notNull(), // 0 = Minggu .. 6 = Sabtu
+    shiftName: varchar('shift_name', { length: 120 }).default('Ronda Malam').notNull(),
+    startTime: varchar('start_time', { length: 10 }).default('22:00').notNull(),
+    endTime: varchar('end_time', { length: 10 }).default('04:00').notNull(),
+    postLocation: varchar('post_location', { length: 160 }).default('Pos Kamling Utama').notNull(),
+    notes: text('notes'),
+    isActive: boolean('is_active').default(true).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex('ronda_schedules_tenant_day_uidx').on(t.tenantId, t.dayOfWeek)],
+);
+
+export const rondaAssignments = pgTable(
+  'ronda_assignments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    scheduleId: uuid('schedule_id')
+      .notNull()
+      .references(() => rondaSchedules.id, { onDelete: 'cascade' }),
+    residentId: uuid('resident_id')
+      .notNull()
+      .references(() => residents.id, { onDelete: 'cascade' }),
+    isLeader: boolean('is_leader').default(false).notNull(),
+    note: varchar('note', { length: 160 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('ronda_assignments_schedule_res_uidx').on(t.tenantId, t.scheduleId, t.residentId),
+    index('ronda_assignments_tenant_idx').on(t.tenantId, t.scheduleId),
   ],
 );
 

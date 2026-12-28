@@ -46,6 +46,8 @@ data class LinkedResident(
     val addressDetail: String?,
     val relationship: String?,
     val isPrimaryPayer: Boolean,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 data class PendingJoinRequest(

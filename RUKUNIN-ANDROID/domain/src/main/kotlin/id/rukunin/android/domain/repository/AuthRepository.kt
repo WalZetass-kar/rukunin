@@ -18,6 +18,8 @@ interface AuthRepository {
         phone: String?,
         requestedHouseCode: String?,
         note: String?,
+        latitude: Double? = null,
+        longitude: Double? = null,
     ): AppResult<AuthSession>
     suspend fun createTenant(
         name: String,

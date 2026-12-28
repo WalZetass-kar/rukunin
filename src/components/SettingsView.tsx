@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { ArrowLeft, Ban, Check, Copy, Plus, ShieldAlert, UserCheck, X } from 'lucide-react';
+import { ArrowLeft, Ban, Check, Copy, ExternalLink, MapPin, Plus, ShieldAlert, UserCheck, X } from 'lucide-react';
 import { apiJson } from '../lib/firebase.ts';
 import { formatDateTimeId, ROLE_LABELS } from '../lib/format.ts';
 import { QrisSettingsCard } from './QrisSettingsCard.tsx';
-import { ConfirmDialog, EmptyState, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
+import { BackupArchivePanel } from './BackupArchivePanel.tsx';
+import { SignaturePadCard } from './SignatureManager.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
 
-export type SettingsSubTab = 'general' | 'fees' | 'invitations' | 'members' | 'audit';
+export type SettingsSubTab = 'general' | 'fees' | 'invitations' | 'members' | 'audit' | 'backup';
 
 interface ActiveTenantInfo {
   tenantId: string;
@@ -51,6 +53,9 @@ interface JoinRequestRow {
   fullName: string;
   phone: string | null;
   requestedHouseCode: string | null;
+  requestedAddressDetail?: string | null;
+  latitude?: string | null;
+  longitude?: string | null;
   note: string | null;
   status: string;
   createdAt: string;
@@ -95,6 +100,10 @@ const SECTION_HEADERS: Record<SettingsSubTab, { title: string; subtitle: string 
   audit: {
     title: 'Log Audit Aktivitas',
     subtitle: 'Riwayat permanen seluruh perubahan konfigurasi, verifikasi pembayaran, dan koreksi transaksi.',
+  },
+  backup: {
+    title: 'Backup & Arsip Database RT',
+    subtitle: 'Ekspor seluruh arsip data lingkungan RT dalam format JSON lengkap maupun spreadsheet CSV per modul.',
   },
 };
 
@@ -262,14 +271,19 @@ export const SettingsView: React.FC<{
           await loadAll();
           break;
 
-        case 'approve_join':
+        case 'approve_join': {
+          const isCreateHh = pendingConfirm.householdId === '__CREATE__';
           await apiJson(`/api/v1/join-requests/${pendingConfirm.jr.id}/approve`, {
             method: 'POST',
-            body: JSON.stringify({ householdId: pendingConfirm.householdId || null }),
+            body: JSON.stringify({
+              householdId: isCreateHh ? null : pendingConfirm.householdId || null,
+              createHouseholdFromRequest: isCreateHh,
+            }),
           });
           setNotice(`Permintaan bergabung atas nama ${pendingConfirm.jr.fullName} disetujui.`);
           await loadAll();
           break;
+        }
 
         case 'reject_join':
           await apiJson(`/api/v1/join-requests/${pendingConfirm.jr.id}/reject`, {
@@ -475,7 +489,13 @@ export const SettingsView: React.FC<{
           </div>
         </form>
 
-        <ConfirmDialog
+        {activeTab === 'backup' && (
+        <div key="settings-backup" className="rukunin-panel-swap">
+          <BackupArchivePanel canExport={tenant.role === 'rt_chair' || tenant.role === 'treasurer'} />
+        </div>
+      )}
+
+      <ConfirmDialog
           open={Boolean(confirmDialogConfig)}
           title={confirmDialogConfig?.title ?? ''}
           description={confirmDialogConfig?.description ?? ''}
@@ -548,11 +568,7 @@ export const SettingsView: React.FC<{
         )}
       </div>
 
-      {notice && (
-        <div className="rounded-lg border border-[#2E765D]/30 bg-emerald-50/70 px-4 py-2.5 text-sm text-[#173C35]">
-          {notice}
-        </div>
-      )}
+      <FloatingToast message={notice} tone="success" onClose={() => setNotice(null)} />
       {error && (
         <div className="rounded-lg border border-[#DC2626]/30 bg-red-50 px-4 py-2.5 text-sm text-[#DC2626]">
           {error}
@@ -560,13 +576,13 @@ export const SettingsView: React.FC<{
       )}
 
       {activeTab === 'general' && (
-        <div className="space-y-6">
+        <div key="settings-general" className="rukunin-panel-swap space-y-6">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               setPendingConfirm({ kind: 'save_tenant' });
             }}
-            className="w-full rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-5"
+            className="w-full rukunin-card-info rukunin-motif-grid rounded-2xl border bg-white p-6 space-y-5"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
@@ -653,11 +669,13 @@ export const SettingsView: React.FC<{
             canEdit={canManageQris}
             onSaved={() => void onTenantUpdated()}
           />
+
+          <SignaturePadCard />
         </div>
       )}
 
       {activeTab === 'fees' && (
-        <div className="rounded-xl border border-[#E2E8F0] bg-white divide-y divide-[#F1F5F9]">
+        <div key="settings-fees" className="rukunin-panel-swap rounded-xl border border-[#E2E8F0] bg-white divide-y divide-[#F1F5F9]">
           {feeTypes.length === 0 ? (
             <div className="p-6">
               <EmptyState
@@ -698,9 +716,9 @@ export const SettingsView: React.FC<{
       )}
 
       {activeTab === 'invitations' && (
-        <div className="space-y-6">
+        <div key="settings-invitations" className="rukunin-panel-swap space-y-6">
           {createdInvite && (
-            <div className="rounded-xl border border-[#2E765D]/30 bg-white p-5 flex flex-col sm:flex-row items-center gap-5">
+            <div className="rukunin-card-interactive rukunin-card-feature rukunin-motif-community rounded-2xl border border-[#2E765D]/30 bg-white p-5 flex flex-col sm:flex-row items-center gap-5">
               <div className="bg-[#F5F7F4] p-2.5 rounded-lg border border-[#E2E8F0]">
                 <QRCodeSVG value={inviteUrl} size={108} fgColor="#173C35" />
               </div>
@@ -726,7 +744,7 @@ export const SettingsView: React.FC<{
             </div>
           )}
 
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <div className="rukunin-card-info rukunin-motif-grid rounded-2xl border bg-white p-5">
             <h2 className="text-sm font-semibold text-[#1F2937] mb-3">Daftar Kode Undangan</h2>
             {invitations.length === 0 ? (
               <p className="text-xs text-[#64748B]">Belum ada kode undangan dibuat.</p>
@@ -760,7 +778,7 @@ export const SettingsView: React.FC<{
             )}
           </div>
 
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <div className="rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-5">
             <h2 className="text-sm font-semibold text-[#1F2937] mb-3">Permintaan Bergabung Warga</h2>
             {joinRequests.length === 0 ? (
               <p className="text-xs text-[#64748B]">Belum ada permintaan bergabung dari undangan.</p>
@@ -772,16 +790,49 @@ export const SettingsView: React.FC<{
                       <p className="text-sm font-medium text-[#1F2937]">{jr.fullName}</p>
                       <p className="text-xs text-[#64748B]">
                         {jr.requestedHouseCode ? `Rumah diajukan: ${jr.requestedHouseCode}` : 'Rumah belum dipilih'}
+                        {jr.requestedAddressDetail ? ` · ${jr.requestedAddressDetail}` : ''}
                         {jr.phone ? ` · ${jr.phone}` : ''}
                       </p>
+                      {jr.latitude && jr.longitude && (
+                        <a
+                          href={`https://www.google.com/maps?q=${jr.latitude},${jr.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#2E765D] hover:underline"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          <span>
+                            Pin Lokasi ({Number(jr.latitude).toFixed(5)}, {Number(jr.longitude).toFixed(5)})
+                          </span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
                     </div>
                     {jr.status === 'pending' && isChair ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <select
                           id={`hh-select-${jr.id}`}
-                          defaultValue={households[0]?.id ?? ''}
+                          defaultValue={
+                            jr.requestedHouseCode &&
+                            !households.some(
+                              (h) => h.houseCode.toLowerCase() === jr.requestedHouseCode!.trim().toLowerCase(),
+                            )
+                              ? '__CREATE__'
+                              : (households.find(
+                                  (h) =>
+                                    jr.requestedHouseCode &&
+                                    h.houseCode.toLowerCase() === jr.requestedHouseCode.trim().toLowerCase(),
+                                )?.id ??
+                                households[0]?.id ??
+                                '')
+                          }
                           className="rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-xs bg-white"
                         >
+                          {jr.requestedHouseCode && (
+                            <option value="__CREATE__">
+                              + Buat Rumah Baru ({jr.requestedHouseCode})
+                            </option>
+                          )}
                           <option value="">Tanpa tautan rumah</option>
                           {households.map((h) => (
                             <option key={h.id} value={h.id}>
@@ -821,7 +872,7 @@ export const SettingsView: React.FC<{
       )}
 
       {activeTab === 'members' && (
-        <div className="rounded-xl border border-[#E2E8F0] bg-white divide-y divide-[#F1F5F9]">
+        <div key="settings-members" className="rukunin-panel-swap rounded-xl border border-[#E2E8F0] bg-white divide-y divide-[#F1F5F9]">
           {members.map((m) => (
             <div key={m.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -855,7 +906,7 @@ export const SettingsView: React.FC<{
       )}
 
       {activeTab === 'audit' && (
-        <div className="rukunin-table-wrap">
+        <div key="settings-audit" className="rukunin-panel-swap rukunin-table-wrap">
           <div className="px-5 py-3.5 border-b border-[#DCE4E0] flex items-center gap-2 text-xs font-semibold text-[#173C35]">
             <ShieldAlert className="w-4 h-4" />
             <span>Catatan Jejak Audit Perubahan Sensitif (Tidak Dapat Dihapus)</span>
@@ -886,6 +937,12 @@ export const SettingsView: React.FC<{
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {activeTab === 'backup' && (
+        <div key="settings-backup" className="rukunin-panel-swap">
+          <BackupArchivePanel canExport={tenant.role === 'rt_chair' || tenant.role === 'treasurer'} />
         </div>
       )}
 

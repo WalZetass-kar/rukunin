@@ -6,7 +6,7 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import firebaseConfig from '../../firebase-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -86,11 +86,18 @@ function notifyAuthListeners() {
 }
 
 export function subscribeAuthState(cb: (user: AuthSessionUser | null) => void): () => void {
-  authListeners.add(cb);
+  let lastKey: string | null = null;
+  const wrappedCb = (user: AuthSessionUser | null) => {
+    const nextKey = user ? `${user.provider}:${user.uid}` : 'null';
+    if (nextKey === lastKey) return;
+    lastKey = nextKey;
+    cb(user);
+  };
+  authListeners.add(wrappedCb);
 
   const local = readLocalSession();
   if (local) {
-    cb({
+    wrappedCb({
       uid: local.user.uid,
       email: local.user.email,
       displayName: local.user.fullName,
@@ -103,7 +110,7 @@ export function subscribeAuthState(cb: (user: AuthSessionUser | null) => void): 
   });
 
   return () => {
-    authListeners.delete(cb);
+    authListeners.delete(wrappedCb);
     unsubFb();
   };
 }
@@ -152,6 +159,7 @@ export const loginLocalDemo = (
 export const logOut = async () => {
   writeLocalSession(null);
   setActiveTenantHeader(null);
+  void fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   if (auth.currentUser) {
     await signOut(auth);
   }

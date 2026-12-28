@@ -77,6 +77,8 @@ data class LinkedResidentDto(
     val isPrimaryPayer: Boolean = false,
     val houseCode: String = "",
     val addressDetail: String? = null,
+    val latitude: String? = null,
+    val longitude: String? = null,
 )
 
 @Serializable
@@ -135,6 +137,8 @@ data class SubmitJoinRequestDto(
     val phone: String? = null,
     val requestedHouseCode: String? = null,
     val note: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 @Serializable

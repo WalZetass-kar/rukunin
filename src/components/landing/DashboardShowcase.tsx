@@ -73,7 +73,7 @@ export const HeroDashboardPreview: React.FC = () => {
   return (
     <div
       data-ui="true"
-      aria-label="Pratinjau antarmuka dashboard Rukunin menggunakan data simulasi"
+      aria-label="Pratinjau antarmuka dashboard RuangRT menggunakan data simulasi"
       className="rounded-xl border border-[#CBD5E1] bg-white overflow-hidden"
     >
       {/* App Window Topbar */}
@@ -202,7 +202,7 @@ export const DashboardShowcase: React.FC<DemoTriggerProps> = ({ onStartDemo, dem
             />
             <p className="text-base sm:text-lg text-[#202925] max-w-[56ch] leading-relaxed">
               Seluruh angka di bawah menggunakan data simulasi RT 05 / RW 03 Taman Harmoni yang
-              konsisten dengan modul di dalam aplikasi Rukunin.
+              konsisten dengan modul di dalam aplikasi RuangRT.
             </p>
           </div>
 

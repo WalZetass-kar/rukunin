@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ImagePlus, Newspaper, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { apiJson } from '../lib/firebase.ts';
 import { uploadImageAndGetUrl } from '../lib/image.ts';
-import { ConfirmDialog } from './UIPrimitives.tsx';
+import { ConfirmDialog, FloatingToast } from './UIPrimitives.tsx';
 
 interface ManagedNewsItem {
   id: string;
@@ -251,11 +251,7 @@ export const NewsManagerView: React.FC = () => {
           {error}
         </div>
       )}
-      {notice && (
-        <div className="rounded-xl bg-[#ECFDF5] border border-[#2E765D]/30 px-4 py-3 text-sm text-[#173C35]">
-          {notice}
-        </div>
-      )}
+      <FloatingToast message={notice} tone="success" onClose={() => setNotice(null)} />
 
       {viewMode === 'editor' ? (
         <form onSubmit={handleSubmit} className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
@@ -434,7 +430,7 @@ export const NewsManagerView: React.FC = () => {
           items.map((item) => (
             <div
               key={item.id}
-              className="rounded-xl border border-[#E2E8F0] bg-white p-4 flex items-center justify-between gap-4"
+              className="rukunin-card-interactive rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-4 flex items-center justify-between gap-4"
             >
               <div className="flex items-center gap-3 min-w-0">
                 {item.coverImageUrl && (

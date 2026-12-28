@@ -42,7 +42,18 @@ data class SiagaChannelDto(
     val name: String,
     val channelCode: String,
     val channelType: String = "ptt_voice",
+    val pttAdminOnly: Boolean = true,
     val priorityLevel: Int = 1,
+)
+
+@Serializable
+data class UpdateChannelModeRequestDto(
+    val pttAdminOnly: Boolean,
+)
+
+@Serializable
+data class SingleChannelResponseDto(
+    val channel: SiagaChannelDto,
 )
 
 @Serializable
@@ -305,4 +316,83 @@ data class UpdateSafetyStatusRequestDto(
     val safetyStatus: String,
     val statusNote: String? = null,
     val ttlHours: Int = 12,
+)
+
+@Serializable
+data class RondaAssignmentDto(
+    val id: String,
+    val residentId: String,
+    val userId: String? = null,
+    val fullName: String,
+    val houseCode: String,
+    val phone: String? = null,
+    val isLeader: Boolean = false,
+    val note: String? = null,
+    val isMe: Boolean = false,
+)
+
+@Serializable
+data class RondaDayScheduleDto(
+    val id: String,
+    val dayOfWeek: Int,
+    val dayLabel: String,
+    val shiftName: String = "Ronda Malam",
+    val startTime: String = "22:00",
+    val endTime: String = "04:00",
+    val postLocation: String = "Pos Kamling Utama",
+    val notes: String? = null,
+    val isActive: Boolean = true,
+    val isToday: Boolean = false,
+    val isMine: Boolean = false,
+    val assignments: List<RondaAssignmentDto> = emptyList(),
+)
+
+@Serializable
+data class MyRondaSummaryDto(
+    val scheduleId: String,
+    val dayOfWeek: Int,
+    val dayLabel: String,
+    val shiftName: String,
+    val startTime: String,
+    val endTime: String,
+    val postLocation: String,
+    val isToday: Boolean = false,
+    val isLeader: Boolean = false,
+    val teammatesCount: Int = 0,
+)
+
+@Serializable
+data class RondaResidentOptionDto(
+    val id: String,
+    val fullName: String,
+    val phone: String? = null,
+    val isPrimaryPayer: Boolean = false,
+    val houseCode: String,
+)
+
+@Serializable
+data class RondaScheduleResponseDto(
+    val canManage: Boolean = false,
+    val todayDayOfWeek: Int = 1,
+    val todayLabel: String = "",
+    val myResidentId: String? = null,
+    val mySchedules: List<MyRondaSummaryDto> = emptyList(),
+    val schedules: List<RondaDayScheduleDto> = emptyList(),
+    val availableResidents: List<RondaResidentOptionDto> = emptyList(),
+)
+
+@Serializable
+data class RondaAssignRequestDto(
+    val dayOfWeek: Int,
+    val residentId: String,
+    val isLeader: Boolean = false,
+)
+
+@Serializable
+data class RondaRemindResponseDto(
+    val dayLabel: String = "",
+    val assignedCount: Int = 0,
+    val siagaNotified: Boolean = false,
+    val waConnected: Boolean = false,
+    val waSentCount: Int = 0,
 )

@@ -12,6 +12,7 @@ import id.rukunin.android.core.network.api.RukuninCoreApi
 import id.rukunin.android.core.network.api.RukuninSiagaApi
 import id.rukunin.android.core.network.api.RukuninSiagaSyncApi
 import kotlinx.serialization.json.Json
+import okhttp3.ConnectionSpec
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -41,6 +42,7 @@ object NetworkModule {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
             .addInterceptor(authHeaderInterceptor)
 
         if (BuildConfig.DEBUG) {

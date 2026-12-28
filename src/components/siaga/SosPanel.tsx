@@ -4,9 +4,11 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  FileText,
   Filter,
   Flame,
   HeartPulse,
+  History,
   MapPin,
   Navigation,
   ShieldAlert,
@@ -25,6 +27,7 @@ import {
 } from '../../hooks/useSiagaRealtime.ts';
 import { ConfirmDialog, EmptyState, Modal } from '../UIPrimitives.tsx';
 import {
+  getClientSosWindowStatus,
   buildSafeOsmUrl,
   EMERGENCY_TYPE_META,
   formatRelativeTimeId,
@@ -45,6 +48,7 @@ interface SosPanelProps {
   subscribe: (handler: (envelope: SiagaWsEnvelope) => void) => () => void;
   onSosMutated: () => void;
   onSosQueued?: (totalQueued: number) => void;
+  onOpenChat?: () => void;
 }
 
 const EMERGENCY_TYPES: EmergencyTypeValue[] = [
@@ -81,8 +85,17 @@ export const SosPanel: React.FC<SosPanelProps> = ({
   subscribe,
   onSosMutated,
   onSosQueued,
+  onOpenChat,
 }) => {
   const activeGroup = groups.find((g) => g.id === selectedGroupId) ?? groups[0] ?? null;
+  const [sosWindow, setSosWindow] = useState(() => getClientSosWindowStatus());
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setSosWindow(getClientSosWindowStatus());
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const [alerts, setAlerts] = useState<SiagaSosAlert[]>([]);
   const [queuedSos, setQueuedSos] = useState<OfflineQueuedSos[]>(() => loadOfflineSosOutbox(tenantId));
@@ -94,6 +107,8 @@ export const SosPanel: React.FC<SosPanelProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [filterModalOpen, setFilterModalOpen] = useState(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
 
   // Trigger form state
   const [emergencyType, setEmergencyType] = useState<EmergencyTypeValue>('crime_security');
@@ -183,6 +198,14 @@ export const SosPanel: React.FC<SosPanelProps> = ({
 
   const triggerSosNow = useCallback(async () => {
     if (!activeGroup || sendingSos) return;
+    const latestWindow = getClientSosWindowStatus();
+    setSosWindow(latestWindow);
+    if (!latestWindow.isOpen) {
+      setError(
+        `Pengiriman SOS hanya aktif pukul 08:00 – 17:00 WIB (saat ini ${latestWindow.currentTimeWib} WIB). Gunakan fitur Chat atau Status Keselamatan di luar jam tersebut.`,
+      );
+      return;
+    }
 
     const clientSosId =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -273,7 +296,7 @@ export const SosPanel: React.FC<SosPanelProps> = ({
   }, []);
 
   const startHold = useCallback(() => {
-    if (sendingSos || !activeGroup) return;
+    if (sendingSos || !activeGroup || !sosWindow.isOpen) return;
     cancelHold();
     holdStartRef.current = Date.now();
     const HOLD_DURATION_MS = 2000;
@@ -287,7 +310,7 @@ export const SosPanel: React.FC<SosPanelProps> = ({
         void triggerSosNow();
       }
     }, 40);
-  }, [activeGroup, cancelHold, sendingSos, triggerSosNow]);
+  }, [activeGroup, cancelHold, sendingSos, sosWindow.isOpen, triggerSosNow]);
 
   useEffect(() => {
     return () => cancelHold();
@@ -384,49 +407,225 @@ export const SosPanel: React.FC<SosPanelProps> = ({
   return (
     <div className="space-y-6">
       {(!navigator.onLine || queuedSos.length > 0) && (
-        <div className="rounded-xl border border-[#D97706]/35 bg-[#FFFBEB] p-4 flex items-start gap-3 text-xs text-[#92400E]">
-          <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            {!navigator.onLine && (
-              <p>
-                Koneksi internet terputus. Sinyal SOS yang Anda kirim dari web akan disimpan di antrean lokal dan dikirim otomatis saat jaringan kembali pulih.
-              </p>
-            )}
-            {queuedSos.length > 0 && (
-              <p className="font-semibold">
-                {queuedSos.length} sinyal SOS menunggu sinkronisasi ke server ({queuedSos.map((s) => s.title).join(', ')}).
-              </p>
-            )}
-          </div>
+        <div className="rounded-xl border border-[#D97706]/35 bg-[#FFFBEB] px-3 py-2 flex items-center gap-2 text-[11px] text-[#92400E]">
+          <WifiOff className="w-3.5 h-3.5 shrink-0" />
+          <p className="truncate font-medium">
+            {queuedSos.length > 0
+              ? `${queuedSos.length} sinyal SOS dalam antrean offline (otomatis terkirim saat online).`
+              : 'Mode offline · SOS yang dikirim akan otomatis tersinkron saat jaringan kembali.'}
+          </p>
         </div>
       )}
 
-      {error && (
-        <div className="rounded-xl border border-[#DC2626]/30 bg-red-50 px-4 py-3 text-xs text-[#DC2626]">
-          {error}
-        </div>
-      )}
+      {/* Focused Single-Screen SOS Trigger Console (Zero Scroll) */}
+      {(() => {
+        const openAlertsCount = alerts.filter((a) =>
+          ['triggered', 'acknowledged', 'responding'].includes(a.status),
+        ).length;
+        return (
+          <div
+            className={`rukunin-card-emergency rukunin-motif-alert rounded-2xl border h-[calc(100dvh-10.5rem)] lg:h-[calc(100dvh-8.5rem)] min-h-[440px] max-h-[740px] p-4 sm:p-6 flex flex-col justify-between overflow-hidden ${
+              openAlertsCount > 0 ? 'rukunin-emergency-active' : ''
+            }`}
+          >
+            {/* Compact Top Row: Operational Status + Details & History Icon Buttons */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 inline-flex items-center gap-2 rounded-xl border border-[#F2CECE] bg-white/85 px-3 py-2 text-xs font-semibold text-[#991B1B]">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    sosWindow.isOpen ? 'bg-[#DC2626]' : 'bg-[#64748B]'
+                  }`}
+                />
+                <span className="truncate">
+                  {sosWindow.isOpen
+                    ? 'SOS Siap (08:00–17:00 WIB)'
+                    : `Tutup (${sosWindow.currentTimeWib} WIB)`}
+                </span>
+              </div>
 
-      {notice && (
-        <div className="rounded-xl border border-[#2E765D]/30 bg-[#ECFDF5] px-4 py-3 text-xs text-[#173C35]">
-          {notice}
-        </div>
-      )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDetailsModalOpen(true)}
+                  title="Catatan & Detail Opsional"
+                  aria-label="Tambah catatan atau pilih grup"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[#F2CECE] bg-white/90 text-[#173C35] hover:bg-white transition-colors"
+                >
+                  <FileText className="w-4 h-4" />
+                </button>
 
-      {/* SOS Composer & Anti-Accidental Hold Trigger */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
-            <div>
-              <h2 className="text-sm font-bold text-[#173C35]">Kirim Sinyal Darurat (SOS)</h2>
-              <p className="text-xs text-[#64748B]">
-                Pilih kategori kejadian, lampirkan lokasi bila memungkinkan, lalu tahan tombol SOS selama 2 detik.
-              </p>
+                <button
+                  type="button"
+                  onClick={() => setHistoryModalOpen(true)}
+                  title="Riwayat & Insiden SOS"
+                  aria-label="Lihat Riwayat & Insiden SOS"
+                  className="relative min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#F2CECE] bg-white/90 text-[#173C35] hover:bg-white text-xs font-semibold transition-colors"
+                >
+                  <History className="w-4 h-4 text-[#DC2626]" />
+                  <span className="hidden sm:inline">Riwayat</span>
+                  {openAlertsCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-bold tabular-nums leading-none">
+                      {openAlertsCount}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
+
+            {/* Dead-Center Instant SOS Stage */}
+            <div className="flex-1 flex flex-col items-center justify-center text-center gap-4 py-1">
+              {/* Compact 1-Tap Category Chips (already defaults to Keamanan) */}
+              <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-md">
+                {EMERGENCY_TYPES.map((typeKey) => {
+                  const meta = EMERGENCY_TYPE_META[typeKey];
+                  const Icon = getEmergencyIcon(typeKey);
+                  const selected = emergencyType === typeKey;
+                  return (
+                    <button
+                      key={typeKey}
+                      type="button"
+                      onClick={() => setEmergencyType(typeKey)}
+                      className={`min-h-[34px] px-2.5 py-1 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        selected
+                          ? 'border-[#DC2626] bg-[#DC2626] text-white'
+                          : 'border-[#F2CECE] bg-white/85 text-[#52605A] hover:bg-white'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{meta.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Big Circular Hold-to-Trigger SOS Button */}
+              <div className="relative w-56 h-56 flex items-center justify-center">
+                <svg
+                  className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none"
+                  viewBox="0 0 180 180"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="90"
+                    cy="90"
+                    r="82"
+                    fill="none"
+                    stroke="#F4D0D0"
+                    strokeWidth="8"
+                  />
+                  <circle
+                    cx="90"
+                    cy="90"
+                    r="82"
+                    fill="none"
+                    stroke="#D66D6D"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 82}
+                    strokeDashoffset={2 * Math.PI * 82 * (1 - holdProgress / 100)}
+                    className="transition-all duration-75"
+                  />
+                </svg>
+                <button
+                  type="button"
+                  disabled={sendingSos || !activeGroup || !sosWindow.isOpen}
+                  onMouseDown={startHold}
+                  onMouseUp={cancelHold}
+                  onMouseLeave={cancelHold}
+                  onTouchStart={(e) => {
+                    e.preventDefault();
+                    startHold();
+                  }}
+                  onTouchEnd={(e) => {
+                    e.preventDefault();
+                    cancelHold();
+                  }}
+                  onTouchCancel={cancelHold}
+                  aria-label="Tahan selama 2 detik untuk mengirim SOS Darurat"
+                  className="select-none relative z-10 w-44 h-44 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] active:scale-95 transition-transform text-white shadow-xl flex flex-col items-center justify-center gap-1.5 border-4 border-white cursor-pointer disabled:bg-slate-400 disabled:cursor-not-allowed disabled:opacity-75"
+                >
+                  <Siren className="w-9 h-9" />
+                  <span className="text-xl font-extrabold tracking-wider leading-none">SOS</span>
+                  <span className="text-[11px] font-medium opacity-95 tabular-nums">
+                    {!sosWindow.isOpen
+                      ? 'Tutup (08:00-17:00)'
+                      : sendingSos
+                        ? 'Mengirim...'
+                        : holdProgress > 0
+                          ? `Tahan ${holdProgress}%`
+                          : 'Tahan 2 Detik'}
+                  </span>
+                </button>
+              </div>
+
+              {/* 1-Tap GPS Pill or Chat Fallback */}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {sosWindow.isOpen ? (
+                  <button
+                    type="button"
+                    onClick={captureCurrentLocation}
+                    disabled={locLoading}
+                    className={`min-h-[38px] px-3.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      coords && includeLocation
+                        ? 'border-[#C5E2D4] bg-[#E9F5EF] text-[#2C6B55]'
+                        : 'border-[#F2CECE] bg-white/90 text-[#173C35] hover:bg-white'
+                    }`}
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>
+                      {locLoading
+                        ? 'Mengambil GPS...'
+                        : coords && includeLocation
+                          ? 'Lokasi GPS Terpasang'
+                          : 'Lampirkan Lokasi GPS'}
+                    </span>
+                  </button>
+                ) : (
+                  onOpenChat && (
+                    <button
+                      type="button"
+                      onClick={onOpenChat}
+                      className="rukunin-btn-primary min-h-[40px] px-4 text-xs"
+                    >
+                      Buka Chat Siaga (Aktif 24 Jam)
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+
+            {/* Bottom Compact Status / Feedback */}
+            <div className="min-h-[24px] flex items-center justify-center">
+              {error ? (
+                <p className="text-xs font-medium text-[#DC2626] truncate">{error}</p>
+              ) : notice ? (
+                <p className="text-xs font-medium text-[#2E765D] truncate">{notice}</p>
+              ) : (
+                <p className="text-[11px] text-[#7F1D1D]/80 truncate">
+                  {activeGroup?.name || 'Grup Siaga'} · {EMERGENCY_TYPE_META[emergencyType].label}
+                  {title.trim() ? ` · "${title.trim()}"` : ''}
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Modal: Detail & Catatan Opsional SOS */}
+      <Modal
+        open={detailsModalOpen}
+        onClose={() => setDetailsModalOpen(false)}
+        title="Detail & Catatan SOS (Opsional)"
+        subtitle="Isi jika sempat — Anda tetap bisa langsung tekan & tahan tombol SOS tanpa mengisi formulir ini."
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#475569] mb-1">Grup Siaga</label>
             <select
               value={activeGroup?.id ?? ''}
               onChange={(e) => onSelectGroup(e.target.value)}
-              className="min-h-[38px] rounded-lg border border-[#E2E8F0] px-2.5 text-xs text-[#1F2937] bg-white"
+              className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] px-3 text-sm text-[#1F2937] bg-white"
             >
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -436,189 +635,90 @@ export const SosPanel: React.FC<SosPanelProps> = ({
             </select>
           </div>
 
-          {/* Emergency Type Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            {EMERGENCY_TYPES.map((typeKey) => {
-              const meta = EMERGENCY_TYPE_META[typeKey];
-              const Icon = getEmergencyIcon(typeKey);
-              const selected = emergencyType === typeKey;
-              return (
-                <button
-                  key={typeKey}
-                  type="button"
-                  onClick={() => setEmergencyType(typeKey)}
-                  className={`min-h-[56px] p-3 rounded-xl border text-left transition-colors ${
-                    selected
-                      ? 'border-[#DC2626] bg-[#FEF2F2] text-[#991B1B]'
-                      : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-[#1F2937]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <Icon className={`w-4 h-4 shrink-0 ${selected ? 'text-[#DC2626]' : 'text-[#64748B]'}`} />
-                    <span className="text-xs font-semibold truncate">{meta.shortLabel}</span>
-                  </div>
-                  <p className="mt-1 text-[11px] text-[#64748B] line-clamp-1">{meta.hint}</p>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
-                Judul Singkat (Opsional)
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                maxLength={120}
-                placeholder={`Contoh: ${EMERGENCY_TYPE_META[emergencyType].label} di Blok B`}
-                className="w-full min-h-[40px] rounded-lg border border-[#E2E8F0] px-3 text-sm focus:outline-none focus:border-[#2E765D]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
-                Lokasi Kejadian (GPS)
-              </label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={captureCurrentLocation}
-                  disabled={locLoading}
-                  className="flex-1 min-h-[40px] px-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-xs font-medium text-[#173C35] inline-flex items-center justify-center gap-1.5"
-                >
-                  <MapPin className="w-3.5 h-3.5 text-[#2E765D]" />
-                  <span>
-                    {locLoading
-                      ? 'Mengambil GPS...'
-                      : coords
-                        ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`
-                        : 'Ambil Koordinat Saya'}
-                  </span>
-                </button>
-                {coords && (
-                  <label className="inline-flex items-center gap-1.5 text-xs text-[#475569] whitespace-nowrap">
-                    <input
-                      type="checkbox"
-                      checked={includeLocation}
-                      onChange={(e) => setIncludeLocation(e.target.checked)}
-                      className="accent-[#2E765D]"
-                    />
-                    <span>Sertakan</span>
-                  </label>
-                )}
-              </div>
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#475569] mb-1">Judul Singkat (Opsional)</label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={120}
+              placeholder={`Contoh: ${EMERGENCY_TYPE_META[emergencyType].label} di Blok B`}
+              className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] px-3 text-sm"
+            />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1">
-              Keterangan Tambahan (Opsional)
-            </label>
+            <label className="block text-xs font-semibold text-[#475569] mb-1">Keterangan Tambahan (Opsional)</label>
             <textarea
-              rows={2}
+              rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={400}
               placeholder="Tuliskan nomor rumah, patokan, atau bantuan yang dibutuhkan..."
-              className="w-full rounded-lg border border-[#E2E8F0] p-2.5 text-sm focus:outline-none focus:border-[#2E765D]"
+              className="w-full rounded-xl border border-[#E2E8F0] p-3 text-sm"
             />
           </div>
-        </div>
 
-        {/* Dedicated Hold-to-Trigger SOS Zone */}
-        <div className="lg:col-span-5 rounded-2xl border border-[#FECACA] bg-[#FEF2F2]/60 p-6 flex flex-col items-center justify-center text-center">
-          <p className="text-xs font-semibold text-[#991B1B] uppercase tracking-wider">
-            Pencegahan Salah Tekan Aktif
-          </p>
-          <p className="mt-1 text-xs text-[#7F1D1D] max-w-xs">
-            Tekan dan tahan tombol merah selama 2 detik penuh untuk menyiarkan peringatan SOS ke seluruh grup.
-          </p>
-
-          <div className="my-5 relative w-56 h-56 flex items-center justify-center">
-            {/* Circular SVG Hold Progress Ring */}
-            <svg
-              className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none"
-              viewBox="0 0 180 180"
-              aria-hidden="true"
-            >
-              <circle
-                cx="90"
-                cy="90"
-                r="82"
-                fill="none"
-                stroke="#FECACA"
-                strokeWidth="8"
-              />
-              <circle
-                cx="90"
-                cy="90"
-                r="82"
-                fill="none"
-                stroke="#DC2626"
-                strokeWidth="8"
-                strokeLinecap="round"
-                strokeDasharray={2 * Math.PI * 82}
-                strokeDashoffset={2 * Math.PI * 82 * (1 - holdProgress / 100)}
-                className="transition-all duration-75"
-              />
-            </svg>
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              disabled={sendingSos || !activeGroup}
-              onMouseDown={startHold}
-              onMouseUp={cancelHold}
-              onMouseLeave={cancelHold}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                startHold();
-              }}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                cancelHold();
-              }}
-              onTouchCancel={cancelHold}
-              aria-label="Tahan selama 2 detik untuk mengirim SOS Darurat"
-              className="select-none relative z-10 w-44 h-44 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] active:scale-95 transition-transform text-white shadow-xl flex flex-col items-center justify-center gap-1.5 border-4 border-white cursor-pointer disabled:opacity-60"
+              onClick={captureCurrentLocation}
+              disabled={locLoading}
+              className="rukunin-btn-outline flex-1 min-h-[40px] px-3 text-xs"
             >
-              <Siren className="w-9 h-9" />
-              <span className="text-xl font-extrabold tracking-wider leading-none">SOS</span>
-              <span className="text-[11px] font-medium opacity-90 tabular-nums">
-                {sendingSos
-                  ? 'Mengirim...'
-                  : holdProgress > 0
-                    ? `Tahan ${holdProgress}%`
-                    : 'Tahan 2 Detik'}
+              <MapPin className="w-3.5 h-3.5 text-[#2E765D]" />
+              <span>
+                {locLoading
+                  ? 'Mengambil GPS...'
+                  : coords
+                    ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`
+                    : 'Ambil Koordinat GPS'}
               </span>
             </button>
+            {coords && (
+              <label className="inline-flex items-center gap-1.5 text-xs text-[#475569] whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={includeLocation}
+                  onChange={(e) => setIncludeLocation(e.target.checked)}
+                  className="accent-[#2E765D]"
+                />
+                <span>Sertakan</span>
+              </label>
+            )}
           </div>
-          <p className="mt-1 text-[11px] text-[#7F1D1D]">
-            Kategori terpilih: <span className="font-semibold">{EMERGENCY_TYPE_META[emergencyType].label}</span>
-          </p>
-        </div>
-      </div>
 
-      {/* Incident List Header + Popup Filter Trigger */}
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-[#173C35]">Daftar Insiden & Riwayat SOS</h2>
-            <p className="text-xs text-[#64748B]">
-              Pantau respons pengurus, estimasi kedatangan (ETA), dan penutupan kasus.
-            </p>
+          <div className="pt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setDetailsModalOpen(false)}
+              className="rukunin-btn-primary w-full sm:w-auto min-h-[42px] px-5 text-sm"
+            >
+              Simpan & Kembali ke SOS
+            </button>
           </div>
-          <div className="flex items-center gap-2">
+        </div>
+      </Modal>
+
+      {/* Modal: Daftar Insiden & Riwayat SOS */}
+      <Modal
+        open={historyModalOpen}
+        onClose={() => setHistoryModalOpen(false)}
+        title="Daftar Insiden & Riwayat SOS"
+        subtitle="Pantau respons pengurus, estimasi kedatangan (ETA), dan penutupan kasus."
+        maxWidth="max-w-2xl"
+      >
+        <div className="space-y-4">
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setFilterModalOpen(true)}
-              className="min-h-[40px] px-3.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F5F7F4] text-xs font-medium text-[#173C35] inline-flex items-center gap-2 whitespace-nowrap"
+              className="min-h-[38px] px-3.5 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#F5F7F4] text-xs font-semibold text-[#173C35] inline-flex items-center gap-2 whitespace-nowrap"
             >
               <Filter className="w-3.5 h-3.5" />
               <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
             </button>
           </div>
-        </div>
 
         {loading ? (
           <ListRowsSkeleton rows={3} label="Memuat insiden SOS..." />
@@ -778,13 +878,15 @@ export const SosPanel: React.FC<SosPanelProps> = ({
             })}
           </div>
         )}
-      </div>
+        </div>
+      </Modal>
 
       {/* Filter Popup Modal */}
       <Modal
         open={filterModalOpen}
         title="Filter Riwayat Insiden SOS"
         onClose={() => setFilterModalOpen(false)}
+        zIndexClass="z-[1150]"
       >
         <div className="space-y-4">
           <div>
@@ -845,6 +947,7 @@ export const SosPanel: React.FC<SosPanelProps> = ({
         open={Boolean(respondingTarget)}
         title="Konfirmasi Menuju Lokasi SOS"
         onClose={() => setRespondingTarget(null)}
+        zIndexClass="z-[1150]"
       >
         <form onSubmit={handleSubmitResponding} className="space-y-4">
           <p className="text-xs text-[#475569]">
@@ -896,6 +999,7 @@ export const SosPanel: React.FC<SosPanelProps> = ({
         open={Boolean(resolveTarget)}
         title="Selesaikan / Tutup Insiden SOS"
         onClose={() => setResolveTarget(null)}
+        zIndexClass="z-[1150]"
       >
         <form onSubmit={handleSubmitResolve} className="space-y-4">
           <div>

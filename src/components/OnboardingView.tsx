@@ -9,7 +9,6 @@ import {
   Receipt,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -17,6 +16,7 @@ import { apiJson, logOut } from '../lib/firebase.ts';
 import { RukuninLogo } from './RukuninLogo.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 import { ConfirmDialog } from './UIPrimitives.tsx';
+import { HouseLocationPicker, type LatLngPoint } from './HouseLocationPicker.tsx';
 
 interface OnboardingProps {
   user: {
@@ -62,7 +62,7 @@ const DEFAULT_CAPABILITIES = [
   },
   {
     icon: Radio,
-    title: 'Rukunin Siaga',
+    title: 'RuangRT Siaga',
     desc: 'Walkie-Talkie PTT, SOS darurat, & chat RT',
   },
 ];
@@ -95,7 +95,9 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
   const [joinName, setJoinName] = useState(user.fullName);
   const [joinPhone, setJoinPhone] = useState('');
   const [requestedHouseCode, setRequestedHouseCode] = useState('');
+  const [requestedAddressDetail, setRequestedAddressDetail] = useState('');
   const [joinNote, setJoinNote] = useState('');
+  const [joinLocation, setJoinLocation] = useState<LatLngPoint | null>(null);
   const [joinSuccess, setJoinSuccess] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -188,7 +190,10 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
             fullName: joinName,
             phone: joinPhone,
             requestedHouseCode,
+            requestedAddressDetail,
             note: joinNote,
+            latitude: joinLocation?.latitude ?? null,
+            longitude: joinLocation?.longitude ?? null,
           }),
         });
         setConfirmAction(null);
@@ -208,12 +213,14 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F7F4] text-[#202925]">
-      <header className="bg-white border-b border-[#E2E8F0]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <RukuninLogo variant="light" />
-          <div className="flex items-center gap-2.5 sm:gap-3 text-sm">
-            <span className="hidden md:inline text-xs text-[#64748B] truncate max-w-[220px]">
+    <div className="min-h-screen overflow-x-hidden bg-[#F5F7F4] text-[#202925]">
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-[#DCE5E0] shadow-[0_1px_2px_rgba(15,41,36,0.03)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="shrink-0">
+            <RukuninLogo variant="light" />
+          </div>
+          <div className="flex items-center gap-2 sm:gap-2.5 text-sm shrink-0">
+            <span className="hidden lg:inline text-xs text-[#64748B] truncate max-w-[200px]">
               {user.email}
             </span>
             <ThemeToggle />
@@ -221,9 +228,9 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
               <button
                 type="button"
                 onClick={onOpenSuperAdmin}
-                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#173C35] text-white hover:bg-[#1f4f46] text-xs font-semibold"
+                className="hidden md:inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#173C35] text-white hover:bg-[#1f4f46] text-xs font-semibold whitespace-nowrap shrink-0"
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>Panel Super Admin</span>
               </button>
             )}
@@ -231,7 +238,7 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
               <button
                 type="button"
                 onClick={onCancel}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[#1F2937] hover:bg-[#F5F7F4] text-xs font-medium"
+                className="hidden md:inline-flex min-h-[38px] items-center px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[#1F2937] hover:bg-[#F5F7F4] text-xs font-medium whitespace-nowrap shrink-0"
               >
                 Kembali ke Workspace
               </button>
@@ -239,16 +246,39 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
             <button
               type="button"
               onClick={() => setConfirmAction('logout')}
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-xs font-medium text-[#DC2626] hover:bg-red-50 transition-colors"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-xs font-medium text-[#DC2626] hover:bg-red-50 transition-colors whitespace-nowrap shrink-0"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span>Keluar</span>
             </button>
           </div>
         </div>
+        {(onOpenSuperAdmin || onCancel) && (
+          <div className="md:hidden border-t border-[#E6EEEA] bg-[#F7FAF8]/95 px-4 py-2 flex flex-wrap items-center gap-2">
+            {onCancel && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="flex-1 min-w-[140px] min-h-[38px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg border border-[#DCE5E0] bg-white text-[#1F2937] hover:bg-[#F5F7F4] text-xs font-semibold whitespace-nowrap"
+              >
+                Kembali ke Workspace
+              </button>
+            )}
+            {onOpenSuperAdmin && (
+              <button
+                type="button"
+                onClick={onOpenSuperAdmin}
+                className="flex-1 min-w-[140px] min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#173C35] text-white hover:bg-[#1f4f46] text-xs font-semibold whitespace-nowrap"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Panel Super Admin</span>
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
         <div className="max-w-3xl">
           <p className="text-xs font-bold uppercase tracking-wider text-[#2E765D]">
             Pendaftaran &amp; Akses Lingkungan
@@ -325,17 +355,17 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
         )}
 
         {/* 2-Card Role Path Selector */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="rukunin-stagger-item rukunin-stagger-1 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <button
             type="button"
             onClick={() => {
               setMode('create');
               setError(null);
             }}
-            className={`text-left rounded-2xl border p-4 sm:p-5 transition-colors flex items-start gap-4 cursor-pointer ${
+            className={`rukunin-card-interactive rukunin-card-feature rukunin-motif-community text-left rounded-2xl border p-4 sm:p-5 flex items-start gap-4 cursor-pointer ${
               mode === 'create'
                 ? 'border-[#173C35] bg-[#E8F1EE]/70 ring-1 ring-[#173C35]/20'
-                : 'border-[#E2E8F0] bg-white hover:border-[#2E765D]/50'
+                : 'bg-white'
             }`}
           >
             <div
@@ -348,7 +378,7 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-[#173C35]">Daftarkan RT / RW Baru</p>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#173C35]/10 text-[#173C35]">
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#173C35]/10 text-[#173C35] shrink-0 whitespace-nowrap">
                   Pengurus
                 </span>
               </div>
@@ -364,10 +394,10 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
               setMode('join');
               setError(null);
             }}
-            className={`text-left rounded-2xl border p-4 sm:p-5 transition-colors flex items-start gap-4 cursor-pointer ${
+            className={`rukunin-card-interactive rukunin-card-feature rukunin-motif-siaga text-left rounded-2xl border p-4 sm:p-5 flex items-start gap-4 cursor-pointer ${
               mode === 'join'
                 ? 'border-[#173C35] bg-[#E8F1EE]/70 ring-1 ring-[#173C35]/20'
-                : 'border-[#E2E8F0] bg-white hover:border-[#2E765D]/50'
+                : 'bg-white'
             }`}
           >
             <div
@@ -380,7 +410,7 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-[#173C35]">Gabung via Kode Undangan</p>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#2E765D]/15 text-[#2E765D]">
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#2E765D]/15 text-[#2E765D] shrink-0 whitespace-nowrap">
                   Warga
                 </span>
               </div>
@@ -398,10 +428,10 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
         )}
 
         {mode === 'create' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="rukunin-stagger-item rukunin-stagger-2 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <form
               onSubmit={handleRequestCreateTenant}
-              className="lg:col-span-8 rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 space-y-6"
+              className="lg:col-span-8 rukunin-card-info rukunin-motif-grid rounded-2xl border bg-white p-5 sm:p-6 space-y-6"
             >
               <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
                 <div>
@@ -563,7 +593,7 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
 
               <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#173C35]">
-                  <Sparkles className="w-4 h-4 text-[#2E765D]" />
+                  <Building2 className="w-4 h-4 text-[#2E765D]" />
                   <span>Ingin Coba Simulasi Dulu?</span>
                 </div>
                 <p className="text-xs text-[#64748B]">
@@ -682,6 +712,16 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
                         />
                       </div>
                       <div>
+                        <label className="block text-xs font-semibold text-[#202925] mb-1.5">Alamat Lengkap Rumah (Jl. / Gang)</label>
+                        <input
+                          type="text"
+                          value={requestedAddressDetail}
+                          onChange={(e) => setRequestedAddressDetail(e.target.value)}
+                          placeholder="Contoh: Jl. Kenanga III No. 5"
+                          className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm focus:border-[#2E765D] focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
                         <label className="block text-xs font-semibold text-[#202925] mb-1.5">Catatan Tambahan</label>
                         <input
                           type="text"
@@ -692,6 +732,14 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
                         />
                       </div>
                     </div>
+
+                    <HouseLocationPicker
+                      latitude={joinLocation?.latitude ?? null}
+                      longitude={joinLocation?.longitude ?? null}
+                      onChange={setJoinLocation}
+                      title="Tandai Titik Lokasi Rumah Anda (Disarankan)"
+                      helperText="Membantu Ketua/Pengurus RT mengetahui persis lokasi rumah Anda bila belum hafal."
+                    />
 
                     <div className="flex justify-end pt-1">
                       <button
@@ -728,7 +776,7 @@ export const OnboardingView: React.FC<OnboardingProps> = ({
               ? 'Sistem akan menyiapkan lingkungan demo RT 05 / RW 03 Taman Harmoni khusus milik akun Anda beserta data simulasi lengkap.'
               : confirmAction === 'submit_join'
                 ? `Permintaan bergabung ke ${validatedInvite?.tenantName ?? 'lingkungan RT'} atas nama ${joinName} akan dikirim untuk persetujuan Ketua RT.`
-                : 'Anda akan keluar dari sesi Rukunin di perangkat ini.'
+                : 'Anda akan keluar dari sesi RuangRT di perangkat ini.'
         }
         confirmLabel={confirmAction === 'logout' ? 'Ya, Keluar' : 'Ya, Lanjutkan'}
         danger={confirmAction === 'logout'}

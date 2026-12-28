@@ -50,6 +50,20 @@ data class FeeTypesResponseDto(
 )
 
 @Serializable
+data class CreateFeeTypeRequestDto(
+    val cashAccountId: String,
+    val name: String,
+    val amount: String,
+    val frequency: String = "monthly",
+    val dueDay: Int = 10,
+)
+
+@Serializable
+data class UpdateFeeTypeActiveRequestDto(
+    val isActive: Boolean,
+)
+
+@Serializable
 data class InvoiceDto(
     val id: String,
     val householdId: String,
@@ -201,9 +215,13 @@ data class ResidentDto(
 @Serializable
 data class HouseholdDto(
     val id: String,
+    val tenantId: String? = null,
     val houseCode: String,
     val addressDetail: String? = null,
     val occupancyStatus: String = "occupied",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val locationUpdatedAt: String? = null,
     val residents: List<ResidentDto> = emptyList(),
     val outstandingAmount: String = "0.00",
 )
@@ -218,6 +236,8 @@ data class CreateHouseholdRequestDto(
     val houseCode: String,
     val addressDetail: String? = null,
     val occupancyStatus: String = "occupied",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val primaryResidentName: String? = null,
     val primaryResidentPhone: String? = null,
     val primaryResidentNik: String? = null,
@@ -234,6 +254,8 @@ data class UpdateHouseholdRequestDto(
     val houseCode: String,
     val addressDetail: String? = null,
     val occupancyStatus: String = "occupied",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 @Serializable
@@ -433,6 +455,12 @@ data class UpdateResidentProfileRequestDto(
 )
 
 @Serializable
+data class UpdateHouseLocationRequestDto(
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+)
+
+@Serializable
 data class CommunityNewsDto(
     val id: String,
     val title: String,
@@ -465,4 +493,56 @@ data class UpsertNewsRequestDto(
     val location: String? = null,
     val eventDate: String? = null,
     val isPublished: Boolean = true,
+)
+
+@Serializable
+data class InvitationItemDto(
+    val id: String,
+    val inviteCode: String = "",
+    val householdId: String? = null,
+    val purpose: String = "resident_join",
+    val assignedRole: String = "resident",
+    val maxUses: Int = 100,
+    val usedCount: Int = 0,
+    val expiresAt: String = "",
+    val revokedAt: String? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class InvitationsResponseDto(
+    val invitations: List<InvitationItemDto> = emptyList(),
+)
+
+@Serializable
+data class CreateInvitationRequestDto(
+    val purpose: String = "resident_join",
+    val assignedRole: String = "resident",
+    val maxUses: Int = 100,
+    val expiresInDays: Int = 14,
+)
+
+@Serializable
+data class JoinRequestItemDto(
+    val id: String,
+    val fullName: String = "",
+    val phone: String? = null,
+    val requestedHouseCode: String? = null,
+    val requestedAddressDetail: String? = null,
+    val latitude: String? = null,
+    val longitude: String? = null,
+    val note: String? = null,
+    val status: String = "pending",
+    val rejectionReason: String? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class JoinRequestsResponseDto(
+    val joinRequests: List<JoinRequestItemDto> = emptyList(),
+)
+
+@Serializable
+data class ApproveJoinRequestBodyDto(
+    val createHouseholdFromRequest: Boolean = true,
 )

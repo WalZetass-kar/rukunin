@@ -15,6 +15,7 @@ import {
   siagaSessions,
   tenants,
 } from '../db/schema.ts';
+import { isSiagaBroadcastSpeakerRole } from './siagaPolicy.ts';
 
 interface AuthenticatedClient {
   ws: WebSocket;
@@ -43,10 +44,16 @@ export interface ActivePttFloor {
   expiresAt: number;
   maxDurationSec: number;
   timer: NodeJS.Timeout;
+  seenPacketIds: Set<string>;
 }
 
 const clientsById = new Map<string, AuthenticatedClient>();
 const floorByChannelId = new Map<string, ActivePttFloor>();
+const floorByGroupKey = new Map<string, ActivePttFloor>();
+
+function makeGroupFloorKey(tenantId: string, groupId: string): string {
+  return `${tenantId}:${groupId}`;
+}
 
 function sendEnvelope(ws: WebSocket, event: string, tenantId: string, data: Record<string, unknown>) {
   if (ws.readyState !== WebSocket.OPEN) return;
@@ -80,11 +87,13 @@ export function broadcastToSiagaGroup(
   event: string,
   data: Record<string, unknown>,
   excludeConnectionId?: string,
+  excludeUserId?: string,
 ) {
   for (const client of clientsById.values()) {
     if (client.tenantId !== tenantId) continue;
     if (!client.groupIds.has(groupId) && client.role !== 'rt_chair') continue;
     if (excludeConnectionId && client.connectionId === excludeConnectionId) continue;
+    if (excludeUserId && client.userId === excludeUserId) continue;
     sendEnvelope(client.ws, event, tenantId, data);
   }
 }
@@ -160,16 +169,34 @@ export async function releasePttFloor(
   channelId: string,
   reason: 'released' | 'max_duration' | 'preempted_sos' | 'timeout' | 'disconnected',
   expectedUserId?: string,
+  expectedClientSessionId?: string,
 ): Promise<boolean> {
   const active = floorByChannelId.get(channelId);
   if (!active) return false;
   if (expectedUserId && active.speakerUserId !== expectedUserId) return false;
+  if (
+    expectedClientSessionId &&
+    active.clientSessionId &&
+    active.clientSessionId !== expectedClientSessionId
+  ) {
+    console.info(
+      `[Siaga PTT] Ignored stale release for channel=${channelId} expectedSession=${expectedClientSessionId} activeSession=${active.clientSessionId}`,
+    );
+    return false;
+  }
 
   clearTimeout(active.timer);
   floorByChannelId.delete(channelId);
+  const gKey = makeGroupFloorKey(active.tenantId, active.groupId);
+  if (floorByGroupKey.get(gKey)?.pttSessionId === active.pttSessionId) {
+    floorByGroupKey.delete(gKey);
+  }
 
   const endedAt = new Date();
   const durationMs = Math.max(0, endedAt.getTime() - active.startedAt);
+  console.info(
+    `[Siaga PTT] Floor released session=${active.pttSessionId} group=${active.groupId} channel=${active.channelId} speaker=${active.speakerUserId} reason=${reason} durationMs=${durationMs}`,
+  );
 
   try {
     await db
@@ -188,6 +215,7 @@ export async function releasePttFloor(
 
   broadcastToSiagaGroup(active.tenantId, active.groupId, 'ptt.stopped', {
     ptt_session_id: active.pttSessionId,
+    client_session_id: active.clientSessionId,
     channel_id: active.channelId,
     group_id: active.groupId,
     speaker_user_id: active.speakerUserId,
@@ -263,27 +291,45 @@ export async function requestPttFloor(params: {
     return { granted: false, reason: 'PTT_MUTED_OR_FORBIDDEN' };
   }
 
+  if (channel.pttAdminOnly && !isSiagaBroadcastSpeakerRole(role, member)) {
+    return { granted: false, reason: 'PTT_ADMIN_ONLY_CHANNEL' };
+  }
+
   const canOverride =
     role === 'rt_chair' ||
+    role === 'staff' ||
+    role === 'treasurer' ||
     Boolean(member?.canOverridePtt) ||
     member?.groupRole === 'group_admin' ||
     member?.groupRole === 'coordinator';
 
-  const existing = floorByChannelId.get(channelId);
+  // Strict half-duplex per group: only one speaker may hold the floor in a group at a time
+  const groupFloorKey = makeGroupFloorKey(tenantId, groupId);
+  const existing = floorByGroupKey.get(groupFloorKey) ?? floorByChannelId.get(channelId);
   if (existing) {
-    if (existing.speakerUserId === userId) {
-      return { granted: true, floor: existing };
+    if (existing.speakerUserId === userId && existing.channelId === channelId) {
+      if (params.clientSessionId && existing.clientSessionId !== params.clientSessionId) {
+        await releasePttFloor(existing.channelId, 'released', userId);
+      } else {
+        return { granted: true, floor: existing };
+      }
+    } else if (existing.speakerUserId === userId) {
+      await releasePttFloor(existing.channelId, 'released', userId);
+    } else {
+      const isEmergencyPreempt = priority === 'emergency' && existing.priority !== 'emergency' && canOverride;
+      if (!isEmergencyPreempt) {
+        console.info(
+          `[Siaga PTT] Floor denied group=${groupId} channel=${channelId} requester=${userId} reason=CHANNEL_BUSY holder=${existing.speakerUserId}`,
+        );
+        return {
+          granted: false,
+          reason: 'CHANNEL_BUSY',
+          currentSpeakerName: existing.speakerName,
+          currentSpeakerUserId: existing.speakerUserId,
+        };
+      }
+      await releasePttFloor(existing.channelId, 'preempted_sos');
     }
-    const isEmergencyPreempt = priority === 'emergency' && existing.priority !== 'emergency' && canOverride;
-    if (!isEmergencyPreempt) {
-      return {
-        granted: false,
-        reason: 'CHANNEL_BUSY',
-        currentSpeakerName: existing.speakerName,
-        currentSpeakerUserId: existing.speakerUserId,
-      };
-    }
-    await releasePttFloor(channelId, 'preempted_sos');
   }
 
   const maxDurationSec = Math.min(60, Math.max(10, group.pttMaxDurationSec || 30));
@@ -324,12 +370,18 @@ export async function requestPttFloor(params: {
     expiresAt,
     maxDurationSec,
     timer,
+    seenPacketIds: new Set<string>(),
   };
 
   floorByChannelId.set(channelId, floor);
+  floorByGroupKey.set(groupFloorKey, floor);
+  console.info(
+    `[Siaga PTT] Floor granted session=${floor.pttSessionId} clientSession=${clientSessionId} group=${groupId} channel=${channelId} speaker=${userId} maxSec=${maxDurationSec}`,
+  );
 
   broadcastToSiagaGroup(tenantId, groupId, 'ptt.started', {
     ptt_session_id: floor.pttSessionId,
+    client_session_id: clientSessionId,
     channel_id: channelId,
     group_id: groupId,
     speaker_user_id: userId,
@@ -345,11 +397,31 @@ export async function requestPttFloor(params: {
 export function attachSiagaWebSocketServer(httpServer: http.Server) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
 
+  const isAllowedWsOrigin = (req: http.IncomingMessage): boolean => {
+    const originHeader = req.headers.origin;
+    if (!originHeader) return true; // Native mobile clients (Android OkHttp) do not send Origin
+    try {
+      const originHost = new URL(originHeader).host.toLowerCase();
+      const reqHost = String(req.headers.host || '').trim().toLowerCase();
+      if (reqHost && originHost === reqHost) return true;
+      const publicUrl = (process.env.PUBLIC_APP_URL || process.env.APP_URL || '').trim();
+      if (publicUrl && new URL(publicUrl).host.toLowerCase() === originHost) return true;
+      return /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(originHost);
+    } catch {
+      return false;
+    }
+  };
+
   httpServer.on('upgrade', (req, socket, head) => {
     try {
       const parsed = new URL(req.url || '/', 'http://localhost');
       if (parsed.pathname !== '/api/v1/siaga/ws') {
         return; // Let Vite or other handlers handle other paths (e.g. /)
+      }
+      if (!isAllowedWsOrigin(req)) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
       }
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit('connection', ws, req);
@@ -361,6 +433,8 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
 
   wss.on('connection', (ws) => {
     let client: AuthenticatedClient | null = null;
+    let controlEventWindowStart = Date.now();
+    let controlEventCount = 0;
 
     const authTimeout = setTimeout(() => {
       if (!client && ws.readyState === WebSocket.OPEN) {
@@ -374,6 +448,19 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
         const msg = JSON.parse(text) as { event?: string; data?: Record<string, unknown> };
         const event = msg?.event;
         const data = msg?.data ?? {};
+
+        if (client && event !== 'ptt.audio_chunk') {
+          const now = Date.now();
+          if (now - controlEventWindowStart > 10_000) {
+            controlEventWindowStart = now;
+            controlEventCount = 0;
+          }
+          controlEventCount += 1;
+          if (controlEventCount > 80) {
+            ws.close(4008, 'Rate limit exceeded');
+            return;
+          }
+        }
 
         if (!client) {
           if (event !== 'auth') {
@@ -399,11 +486,19 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
             return;
           }
 
-          const resolved = await resolveUserFromToken(token);
+          let resolved: Awaited<ReturnType<typeof resolveUserFromToken>> = null;
+          try {
+            resolved = await resolveUserFromToken(token);
+          } catch (authErr) {
+            const msg = authErr instanceof Error ? authErr.message : String(authErr);
+            console.warn(`[Siaga WS] Auth token rejected: ${msg}`);
+            ws.close(4003, 'Invalid or expired token');
+            return;
+          }
           const dbUser = resolved?.dbUser;
 
           if (!dbUser || !dbUser.isActive) {
-            ws.close(4003, 'User inactive');
+            ws.close(4003, 'Invalid or expired token');
             return;
           }
 
@@ -585,6 +680,7 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
           if (result.granted) {
             sendEnvelope(ws, 'ptt.granted', client.tenantId, {
               ptt_session_id: result.floor.pttSessionId,
+              client_session_id: result.floor.clientSessionId,
               channel_id: channelId,
               group_id: groupId,
               speaker_user_id: client.userId,
@@ -594,6 +690,7 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
           } else {
             sendEnvelope(ws, 'ptt.denied', client.tenantId, {
               channel_id: channelId,
+              client_session_id: clientSessionId ?? null,
               reason: result.reason,
               current_speaker_name: result.currentSpeakerName,
               current_speaker_user_id: result.currentSpeakerUserId,
@@ -608,31 +705,62 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
           if (!floor || floor.tenantId !== client.tenantId || floor.speakerUserId !== client.userId) {
             return;
           }
+          const incomingClientSessionId =
+            typeof data.client_session_id === 'string' && data.client_session_id.trim()
+              ? data.client_session_id.trim()
+              : null;
+          if (incomingClientSessionId && incomingClientSessionId !== floor.clientSessionId) {
+            return;
+          }
           const chunk = typeof data.chunk === 'string' ? data.chunk : '';
           const mimeType = typeof data.mime_type === 'string' ? data.mime_type : 'audio/webm';
           if (!chunk || chunk.length > 350000) return;
 
+          const seq = typeof data.seq === 'number' ? data.seq : 0;
+          const packetId =
+            typeof data.packet_id === 'string' && data.packet_id.trim().length > 0
+              ? data.packet_id.trim().slice(0, 128)
+              : `${floor.pttSessionId}:${seq}:${crypto.randomUUID().slice(0, 8)}`;
+
+          if (floor.seenPacketIds.has(packetId)) {
+            console.info(`[Siaga PTT] Dropped duplicate packet_id=${packetId} session=${floor.pttSessionId}`);
+            return;
+          }
+          floor.seenPacketIds.add(packetId);
+          if (floor.seenPacketIds.size > 512) {
+            const oldest = floor.seenPacketIds.values().next().value;
+            if (oldest) floor.seenPacketIds.delete(oldest);
+          }
+
+          // Exclude both sender connectionId AND sender userId so multi-tab / reconnect sockets never self-echo
           broadcastToSiagaGroup(
             client.tenantId,
             floor.groupId,
             'ptt.audio_chunk',
             {
+              packet_id: packetId,
               channel_id: channelId,
               ptt_session_id: floor.pttSessionId,
+              client_session_id: floor.clientSessionId,
               speaker_user_id: client.userId,
               speaker_name: client.fullName,
               mime_type: mimeType,
               chunk,
-              seq: typeof data.seq === 'number' ? data.seq : 0,
+              seq,
             },
             client.connectionId,
+            client.userId,
           );
           return;
         }
 
         if (event === 'ptt.stopped') {
           const channelId = typeof data.channel_id === 'string' ? data.channel_id : '';
-          await releasePttFloor(channelId, 'released', client.userId);
+          const incomingClientSessionId =
+            typeof data.client_session_id === 'string' && data.client_session_id.trim()
+              ? data.client_session_id.trim()
+              : undefined;
+          await releasePttFloor(channelId, 'released', client.userId, incomingClientSessionId);
           return;
         }
       } catch (err) {

@@ -464,24 +464,26 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
             Setiap pembayaran dialokasikan ke tagihan spesifik dan masuk ke buku kas setelah diverifikasi bendahara.
           </p>
           </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
           {canVerifyOrReverse && (
             <button
               type="button"
               onClick={() => setShowQrisModal(true)}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#173C35]/30 bg-white px-3.5 py-2 text-sm font-medium text-[#173C35] hover:bg-[#F5F7F4] transition-colors whitespace-nowrap"
+              className="rukunin-btn-outline min-h-[42px] px-3 sm:px-3.5 py-2 text-xs sm:text-sm whitespace-nowrap"
             >
-              <QrCode className="w-4 h-4 text-[#2E765D]" />
-              <span>Atur QRIS & Rekening</span>
+              <QrCode className="w-4 h-4 text-[#2E765D] shrink-0" />
+              <span className="truncate">Atur QRIS</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setShowRecord(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#173C35] px-4 py-2 text-sm font-medium text-white hover:bg-[#1f4f46] transition-colors whitespace-nowrap"
+            className={`rukunin-btn-primary min-h-[42px] px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap ${
+              !canVerifyOrReverse ? 'col-span-2' : ''
+            }`}
           >
-            <Plus className="w-4 h-4" />
-            <span>Catat Pembayaran</span>
+            <Plus className="w-4 h-4 shrink-0" />
+            <span className="truncate">Catat Pembayaran</span>
           </button>
         </div>
         </div>
@@ -664,7 +666,7 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
             {filteredPayments.map((pmt) => (
               <div
                 key={pmt.id}
-                className="rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5 hover:border-[#CBD5E1] transition-colors"
+                className="rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-4 sm:p-5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
@@ -718,8 +720,8 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
                     )}
                   </div>
 
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                    <div className="text-right">
+                  <div className="flex flex-wrap sm:flex-col items-center sm:items-end justify-between gap-2.5 pt-2.5 sm:pt-0 border-t border-[#E8EFEA] sm:border-t-0 shrink-0">
+                    <div className="sm:text-right">
                       <div className="text-base font-bold text-[#173C35]">
                         <MoneyDisplay amount={pmt.amount} />
                       </div>
@@ -727,13 +729,13 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
                     </div>
 
                     {canVerifyOrReverse && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {pmt.status === 'pending' && (
                           <>
                             <button
                               type="button"
                               onClick={() => setActionDialog({ type: 'verify', payment: pmt })}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2E765D] text-white text-xs font-medium hover:bg-[#245f4b] transition-colors"
+                              className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2E765D] text-white text-xs font-semibold hover:bg-[#245f4b] transition-colors"
                             >
                               <Check className="w-3.5 h-3.5" />
                               <span>Verifikasi</span>
@@ -741,7 +743,7 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
                             <button
                               type="button"
                               onClick={() => setActionDialog({ type: 'reject', payment: pmt })}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[#DC2626] text-xs font-medium hover:bg-red-50 transition-colors"
+                              className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[#DC2626] text-xs font-semibold hover:bg-red-50 transition-colors"
                             >
                               <X className="w-3.5 h-3.5" />
                               <span>Tolak</span>
@@ -752,10 +754,10 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
                           <button
                             type="button"
                             onClick={() => setActionDialog({ type: 'reverse', payment: pmt })}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[#475569] text-xs font-medium hover:bg-[#F5F7F4] transition-colors"
+                            className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[#475569] text-xs font-medium hover:bg-[#F5F7F4] transition-colors"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
-                            <span>Koreksi (Reversal)</span>
+                            <span>Koreksi</span>
                           </button>
                         )}
                       </div>

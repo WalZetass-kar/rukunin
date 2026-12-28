@@ -1,5 +1,9 @@
 package id.rukunin.android.feature.residents
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -38,9 +44,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.rukunin.android.core.common.MoneyFormatter
@@ -56,25 +64,70 @@ import id.rukunin.android.core.designsystem.components.RukuninTextField
 import id.rukunin.android.core.designsystem.theme.RukuninColors
 import id.rukunin.android.domain.model.Household
 import id.rukunin.android.domain.model.ResidentSummary
+import java.util.Locale
 
 private enum class ResidentsFormMode { LIST, HOUSEHOLD_FORM, RESIDENT_FORM }
+private enum class ResidentsTab { LIST, MAP }
 
 @Composable
 fun ResidentsRoute(
     quickAddNonce: Int = 0,
     showHeader: Boolean = true,
+    initialShowMap: Boolean = false,
+    tenantId: String = "",
+    tenantLabel: String = "",
+    canEditPin: Boolean = true,
     onQuickAddConsumed: () -> Unit = {},
     viewModel: ResidentsViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var activeTab by remember(initialShowMap) {
+        mutableStateOf(if (initialShowMap) ResidentsTab.MAP else ResidentsTab.LIST)
+    }
     var formMode by remember { mutableStateOf(ResidentsFormMode.LIST) }
     var editingHousehold by remember { mutableStateOf<Household?>(null) }
     var targetHouseholdForResident by remember { mutableStateOf<Household?>(null) }
     var editingResident by remember { mutableStateOf<ResidentSummary?>(null) }
     var deleteHouseholdTarget by remember { mutableStateOf<Household?>(null) }
     var deleteResidentTarget by remember { mutableStateOf<ResidentSummary?>(null) }
+    var pendingLocationCallback by remember { mutableStateOf<((Double, Double) -> Unit)?>(null) }
 
-    LaunchedEffect(Unit) {
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val callback = pendingLocationCallback
+        pendingLocationCallback = null
+        if (granted && callback != null) {
+            viewModel.captureCurrentLocation(callback)
+        }
+    }
+
+    val requestCurrentGps: ((Double, Double) -> Unit) -> Unit = { onCaptured ->
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (fineGranted || coarseGranted) {
+            viewModel.captureCurrentLocation(onCaptured)
+        } else {
+            pendingLocationCallback = onCaptured
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
+
+    LaunchedEffect(tenantId) {
         viewModel.load()
     }
 
@@ -91,10 +144,12 @@ fun ResidentsRoute(
         if (q.isEmpty()) state.households
         else state.households.filter { hh ->
             hh.houseCode.lowercase().contains(q) ||
+                hh.addressDetail.orEmpty().lowercase().contains(q) ||
                 hh.residents.any {
                     it.fullName.lowercase().contains(q) ||
                         it.nik.orEmpty().contains(q) ||
-                        it.noKk.orEmpty().contains(q)
+                        it.noKk.orEmpty().contains(q) ||
+                        it.phone.orEmpty().lowercase().contains(q)
                 }
         }
     }
@@ -135,13 +190,17 @@ fun ResidentsRoute(
         HouseholdFullFormPage(
             editing = editingHousehold,
             isSubmitting = state.isSubmitting,
+            isLocating = state.isLocating,
             errorMessage = state.errorMessage,
             onBack = { formMode = ResidentsFormMode.LIST },
-            onSaveCreate = { code, addr, occ, resName, phone, nik, noKk, bPlace, bDate, gender, job, rStat ->
+            onRequestGps = requestCurrentGps,
+            onSaveCreate = { code, addr, occ, lat, lng, resName, phone, nik, noKk, bPlace, bDate, gender, job, rStat ->
                 viewModel.createHousehold(
                     houseCode = code,
                     address = addr,
                     occupancyStatus = occ,
+                    latitude = lat,
+                    longitude = lng,
                     residentName = resName,
                     phone = phone,
                     nik = nik,
@@ -154,8 +213,8 @@ fun ResidentsRoute(
                 )
                 formMode = ResidentsFormMode.LIST
             },
-            onSaveUpdate = { id, code, addr, occ ->
-                viewModel.updateHousehold(id, code, addr, occ)
+            onSaveUpdate = { id, code, addr, occ, lat, lng ->
+                viewModel.updateHousehold(id, code, addr, occ, lat, lng)
                 formMode = ResidentsFormMode.LIST
             },
         )
@@ -234,10 +293,31 @@ fun ResidentsRoute(
                 )
             }
 
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = activeTab == ResidentsTab.LIST,
+                    onClick = { activeTab = ResidentsTab.LIST },
+                    leadingIcon = { Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Daftar Rumah (${filtered.size})") },
+                )
+                FilterChip(
+                    selected = activeTab == ResidentsTab.MAP,
+                    onClick = { activeTab = ResidentsTab.MAP },
+                    leadingIcon = { Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = {
+                        val pinCount = filtered.count { it.latitude != null && it.longitude != null }
+                        Text("Peta Rumah ($pinCount/${filtered.size})")
+                    },
+                )
+            }
+
             RukuninTextField(
                 value = state.query,
                 onValueChange = viewModel::updateSearch,
-                label = "Cari blok, nama, NIK, atau No. KK",
+                label = "Cari nama, NIK, No. KK, blok, atau alamat",
                 placeholder = "Misal: B-02, Agus, atau 3275...",
             )
 
@@ -254,6 +334,23 @@ fun ResidentsRoute(
 
             if (state.isLoading) {
                 RukuninListSkeleton(cardCount = 4)
+            } else if (activeTab == ResidentsTab.MAP) {
+                HouseMapSection(
+                    tenantLabel = tenantLabel,
+                    households = filtered,
+                    allHouseholdsCount = state.households.size,
+                    canEditPin = canEditPin,
+                    isSubmitting = state.isSubmitting,
+                    isLocating = state.isLocating,
+                    onRequestGpsPin = { hhId ->
+                        requestCurrentGps { lat, lng ->
+                            viewModel.updateHouseholdLocation(hhId, lat, lng)
+                        }
+                    },
+                    onSaveLocation = { hhId, lat, lng ->
+                        viewModel.updateHouseholdLocation(hhId, lat, lng)
+                    },
+                )
             } else if (filtered.isEmpty()) {
                 RukuninCard {
                     Text(
@@ -307,6 +404,25 @@ fun ResidentsRoute(
                         hh.addressDetail?.let { addr ->
                             Spacer(Modifier.height(4.dp))
                             Text(addr, style = MaterialTheme.typography.labelSmall, color = RukuninColors.MutedSlate)
+                        }
+                        if (hh.latitude != null && hh.longitude != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocationOn,
+                                    contentDescription = null,
+                                    tint = RukuninColors.SecondaryGreen,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "Pin peta: %.5f, %.5f", hh.latitude, hh.longitude),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = RukuninColors.SecondaryGreen,
+                                )
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
                         if (hh.residents.isEmpty()) {
@@ -372,10 +488,12 @@ fun ResidentsRoute(
             }
         }
 
-        RukuninCircularExpandableFab(
-            options = fabOptions,
-            singleActionDescription = "Menu tambah warga atau rumah",
-        )
+        if (activeTab == ResidentsTab.LIST) {
+            RukuninCircularExpandableFab(
+                options = fabOptions,
+                singleActionDescription = "Menu tambah warga atau rumah",
+            )
+        }
     }
 
     deleteHouseholdTarget?.let { hh ->
@@ -423,12 +541,16 @@ fun ResidentsRoute(
 private fun HouseholdFullFormPage(
     editing: Household?,
     isSubmitting: Boolean,
+    isLocating: Boolean,
     errorMessage: String?,
     onBack: () -> Unit,
+    onRequestGps: ((Double, Double) -> Unit) -> Unit,
     onSaveCreate: (
         houseCode: String,
         address: String,
         occupancyStatus: String,
+        latitude: Double?,
+        longitude: Double?,
         residentName: String,
         phone: String,
         nik: String?,
@@ -439,11 +561,24 @@ private fun HouseholdFullFormPage(
         occupation: String?,
         residencyStatus: String?,
     ) -> Unit,
-    onSaveUpdate: (householdId: String, houseCode: String, address: String, occupancyStatus: String) -> Unit,
+    onSaveUpdate: (
+        householdId: String,
+        houseCode: String,
+        address: String,
+        occupancyStatus: String,
+        latitude: Double?,
+        longitude: Double?,
+    ) -> Unit,
 ) {
     var houseCode by remember(editing) { mutableStateOf(editing?.houseCode.orEmpty()) }
     var address by remember(editing) { mutableStateOf(editing?.addressDetail.orEmpty()) }
     var occupancyStatus by remember(editing) { mutableStateOf(editing?.occupancyStatus ?: "occupied") }
+    var latText by remember(editing) {
+        mutableStateOf(editing?.latitude?.let { String.format(Locale.US, "%.6f", it) }.orEmpty())
+    }
+    var lngText by remember(editing) {
+        mutableStateOf(editing?.longitude?.let { String.format(Locale.US, "%.6f", it) }.orEmpty())
+    }
 
     // Primary resident (creation only)
     var residentName by remember { mutableStateOf("") }
@@ -488,6 +623,65 @@ private fun HouseholdFullFormPage(
                             selected = occupancyStatus == wire,
                             onClick = { occupancyStatus = wire },
                             label = { Text(lbl) },
+                        )
+                    }
+                }
+            }
+
+            RukuninCard {
+                Text("Titik Lokasi Rumah (Opsional)", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Isi koordinat GPS agar rumah muncul pada Peta Rumah Warga.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = RukuninColors.MutedSlate,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RukuninTextField(
+                        value = latText,
+                        onValueChange = { latText = it },
+                        label = "Latitude",
+                        placeholder = "-6.200000",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                    RukuninTextField(
+                        value = lngText,
+                        onValueChange = { lngText = it },
+                        label = "Longitude",
+                        placeholder = "106.816666",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RukuninSecondaryButton(
+                        text = if (isLocating) "Mengambil GPS..." else "Ambil GPS Saat Ini",
+                        enabled = !isLocating && !isSubmitting,
+                        onClick = {
+                            onRequestGps { lat, lng ->
+                                latText = String.format(Locale.US, "%.6f", lat)
+                                lngText = String.format(Locale.US, "%.6f", lng)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (latText.isNotBlank() || lngText.isNotBlank()) {
+                        RukuninSecondaryButton(
+                            text = "Hapus Pin",
+                            onClick = {
+                                latText = ""
+                                lngText = ""
+                            },
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -549,11 +743,17 @@ private fun HouseholdFullFormPage(
                 text = if (editing == null) "Simpan Data Rumah" else "Simpan Perubahan",
                 isLoading = isSubmitting,
                 onClick = {
+                    val parsedLat = latText.trim().replace(',', '.').toDoubleOrNull()
+                    val parsedLng = lngText.trim().replace(',', '.').toDoubleOrNull()
+                    val finalLat = if (parsedLat != null && parsedLng != null) parsedLat else null
+                    val finalLng = if (parsedLat != null && parsedLng != null) parsedLng else null
                     if (editing == null) {
                         onSaveCreate(
                             houseCode,
                             address,
                             occupancyStatus,
+                            finalLat,
+                            finalLng,
                             residentName,
                             phone,
                             nik,
@@ -565,7 +765,7 @@ private fun HouseholdFullFormPage(
                             residencyStatus,
                         )
                     } else {
-                        onSaveUpdate(editing.id, houseCode, address, occupancyStatus)
+                        onSaveUpdate(editing.id, houseCode, address, occupancyStatus, finalLat, finalLng)
                     }
                 },
             )

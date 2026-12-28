@@ -19,7 +19,9 @@ import id.rukunin.android.domain.model.EmergencyType
 import id.rukunin.android.domain.model.MemberLocation
 import id.rukunin.android.domain.model.MemberSafetyStatus
 import id.rukunin.android.domain.model.PttFloorUiState
+import id.rukunin.android.domain.model.RondaScheduleData
 import id.rukunin.android.domain.model.SafetyStatusType
+import id.rukunin.android.domain.model.SiagaChannel
 import id.rukunin.android.domain.model.SiagaChatMessage
 import id.rukunin.android.domain.model.SiagaGroup
 import id.rukunin.android.domain.model.SiagaGroupMember
@@ -39,6 +41,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import javax.inject.Inject
 
 enum class SiagaSubRoute {
@@ -48,6 +52,7 @@ enum class SiagaSubRoute {
     LOCATION,
     STATUS,
     MEMBERS,
+    RONDA,
 }
 
 data class SiagaUiState(
@@ -57,8 +62,10 @@ data class SiagaUiState(
     val feedbackMessage: String? = null,
     val subRoute: SiagaSubRoute = SiagaSubRoute.MAIN,
     val currentUserId: String = "",
+    val myRole: String = "resident",
     val groups: List<SiagaGroup> = emptyList(),
     val selectedGroupId: String? = null,
+    val selectedChannelId: String? = null,
     val members: List<SiagaGroupMember> = emptyList(),
     val messages: List<SiagaChatMessage> = emptyList(),
     val sosAlerts: List<SosAlert> = emptyList(),
@@ -78,9 +85,30 @@ data class SiagaUiState(
     val p2pPeers: List<P2pPeerInfo> = emptyList(),
     val p2pConnectedCount: Int = 0,
     val p2pStatusMessage: String? = null,
+    val rondaSchedule: RondaScheduleData? = null,
+    val isRondaMutating: Boolean = false,
 ) {
     val selectedGroup: SiagaGroup?
         get() = groups.firstOrNull { it.id == selectedGroupId } ?: groups.firstOrNull()
+
+    val selectedChannel: SiagaChannel?
+        get() {
+            val chs = selectedGroup?.channels.orEmpty()
+            return chs.firstOrNull { it.id == selectedChannelId } ?: chs.firstOrNull()
+        }
+
+    val isBroadcastSpeaker: Boolean
+        get() = myRole in setOf("rt_chair", "staff", "treasurer") ||
+            selectedGroup?.groupRole in setOf("group_admin", "coordinator")
+
+    val canTransmitPtt: Boolean
+        get() {
+            val grp = selectedGroup
+            val channelAdminOnly = selectedChannel?.pttAdminOnly ?: true
+            if (channelAdminOnly && !isBroadcastSpeaker) return false
+            return isBroadcastSpeaker ||
+                (grp?.canPtt != false && grp?.isMutedByAdmin != true && grp?.groupRole != "listener_only")
+        }
 
     val activeSosCount: Int
         get() = sosAlerts.count { it.status == "triggered" || it.status == "acknowledged" }
@@ -210,13 +238,20 @@ class SiagaViewModel @Inject constructor(
                         ?.takeIf { id -> data.groups.any { it.id == id } }
                         ?: data.groups.firstOrNull()?.id
 
+                    val targetGroup = data.groups.firstOrNull { it.id == targetGroupId }
+                    val targetChannelId = _uiState.value.selectedChannelId
+                        ?.takeIf { chId -> targetGroup?.channels?.any { it.id == chId } == true }
+                        ?: targetGroup?.channels?.firstOrNull()?.id
+
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             error = null,
                             currentUserId = data.currentUserId,
+                            myRole = data.myRole,
                             groups = data.groups,
                             selectedGroupId = targetGroupId,
+                            selectedChannelId = targetChannelId,
                             sosAlerts = data.activeSos,
                             memberStatuses = data.memberStatuses,
                             myStatus = data.mySafetyStatus?.status ?: it.myStatus,
@@ -226,23 +261,66 @@ class SiagaViewModel @Inject constructor(
                     if (!targetGroupId.isNullOrBlank()) {
                         refreshGroupDetails(targetGroupId)
                     }
+                    refreshRonda()
                 }
                 is AppResult.Failure -> {
                     _uiState.update { it.copy(isLoading = false, error = res.error.message) }
+                    refreshRonda()
                 }
             }
         }
     }
 
     fun selectGroup(groupId: String) {
-        _uiState.update { it.copy(selectedGroupId = groupId) }
+        val nextChannelId = _uiState.value.groups.firstOrNull { it.id == groupId }?.channels?.firstOrNull()?.id
+        _uiState.update { it.copy(selectedGroupId = groupId, selectedChannelId = nextChannelId) }
         viewModelScope.launch {
             refreshGroupDetails(groupId)
         }
     }
 
+    fun selectChannel(channelId: String) {
+        _uiState.update { it.copy(selectedChannelId = channelId) }
+    }
+
+    fun toggleChannelAdminOnly(channel: SiagaChannel) {
+        if (!_uiState.value.isBroadcastSpeaker) return
+        val nextAdminOnly = !channel.pttAdminOnly
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, error = null) }
+            when (val res = siagaRepository.updateChannelAdminOnly(channel.id, nextAdminOnly)) {
+                is AppResult.Success -> {
+                    _uiState.update { cur ->
+                        cur.copy(
+                            isSubmitting = false,
+                            groups = cur.groups.map { grp ->
+                                grp.copy(
+                                    channels = grp.channels.map { ch ->
+                                        if (ch.id == channel.id) res.data else ch
+                                    },
+                                )
+                            },
+                            feedbackMessage = if (nextAdminOnly) {
+                                "Kanal ${channel.channelCode} dikunci khusus Pengurus RT."
+                            } else {
+                                "Kanal ${channel.channelCode} dibuka untuk semua anggota."
+                            },
+                        )
+                    }
+                }
+                is AppResult.Failure -> {
+                    _uiState.update { it.copy(isSubmitting = false, error = res.error.message) }
+                }
+            }
+        }
+    }
+
     fun navigateTo(route: SiagaSubRoute) {
         _uiState.update { it.copy(subRoute = route, error = null) }
+        if (route == SiagaSubRoute.RONDA) {
+            viewModelScope.launch { refreshRonda() }
+            return
+        }
         val gid = _uiState.value.selectedGroup?.id ?: return
         viewModelScope.launch {
             when (route) {
@@ -250,19 +328,32 @@ class SiagaViewModel @Inject constructor(
                 SiagaSubRoute.SOS -> refreshSosAlerts()
                 SiagaSubRoute.LOCATION -> refreshLocations(gid)
                 SiagaSubRoute.MEMBERS -> refreshMembers(gid)
-                SiagaSubRoute.MAIN, SiagaSubRoute.STATUS -> Unit
+                SiagaSubRoute.MAIN, SiagaSubRoute.STATUS, SiagaSubRoute.RONDA -> Unit
             }
         }
     }
 
     fun startPtt() {
-        val group = _uiState.value.selectedGroup ?: return
-        val channel = group.channels.firstOrNull() ?: return
-        pttController.requestAndTransmit(groupId = group.id, channelId = channel.id)
+        val cur = _uiState.value
+        val group = cur.selectedGroup ?: return
+        val channel = cur.selectedChannel ?: return
+        if (!cur.canTransmitPtt) {
+            _uiState.update {
+                it.copy(
+                    error = "Mode Channel aktif: hanya Pengurus RT yang dapat berbicara di Walkie-Talkie.",
+                )
+            }
+            return
+        }
+        pttController.requestAndTransmit(
+            groupId = group.id,
+            channelId = channel.id,
+            allowTransmit = cur.canTransmitPtt,
+        )
     }
 
     fun stopPtt() {
-        val channelId = _uiState.value.selectedGroup?.channels?.firstOrNull()?.id.orEmpty()
+        val channelId = _uiState.value.selectedChannel?.id.orEmpty()
         pttController.stopTransmitting(channelId)
     }
 
@@ -322,6 +413,17 @@ class SiagaViewModel @Inject constructor(
     }
 
     fun triggerSos(type: EmergencyType, title: String, description: String?) {
+        val nowWib = ZonedDateTime.now(ZoneId.of("Asia/Jakarta"))
+        val totalMin = nowWib.hour * 60 + nowWib.minute
+        if (totalMin < 8 * 60 || totalMin >= 17 * 60) {
+            val hhmm = String.format(java.util.Locale.US, "%02d:%02d", nowWib.hour, nowWib.minute)
+            _uiState.update {
+                it.copy(
+                    error = "Pengiriman SOS hanya aktif pukul 08:00 – 17:00 WIB (saat ini $hhmm WIB). Gunakan fitur Chat atau Status Keselamatan di luar jam tersebut.",
+                )
+            }
+            return
+        }
         val gid = _uiState.value.selectedGroup?.id ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, error = null) }
@@ -449,6 +551,76 @@ class SiagaViewModel @Inject constructor(
         _uiState.update { it.copy(error = null) }
     }
 
+    fun reloadRonda() {
+        viewModelScope.launch { refreshRonda() }
+    }
+
+    fun assignRonda(dayOfWeek: Int, residentId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRondaMutating = true, error = null) }
+            when (val res = siagaRepository.assignRonda(dayOfWeek, residentId)) {
+                is AppResult.Success -> {
+                    refreshRonda()
+                    _uiState.update { it.copy(isRondaMutating = false, feedbackMessage = "Petugas ronda ditambahkan") }
+                }
+                is AppResult.Failure -> {
+                    _uiState.update { it.copy(isRondaMutating = false, error = res.error.message) }
+                }
+            }
+        }
+    }
+
+    fun removeRondaAssignment(assignmentId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRondaMutating = true, error = null) }
+            when (val res = siagaRepository.removeRondaAssignment(assignmentId)) {
+                is AppResult.Success -> {
+                    refreshRonda()
+                    _uiState.update { it.copy(isRondaMutating = false, feedbackMessage = "Petugas dihapus dari jadwal") }
+                }
+                is AppResult.Failure -> {
+                    _uiState.update { it.copy(isRondaMutating = false, error = res.error.message) }
+                }
+            }
+        }
+    }
+
+    fun autoGenerateRonda() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRondaMutating = true, error = null) }
+            when (val res = siagaRepository.autoGenerateRonda()) {
+                is AppResult.Success -> {
+                    refreshRonda()
+                    _uiState.update { it.copy(isRondaMutating = false, feedbackMessage = "Jadwal 7 hari otomatis dibagi rata") }
+                }
+                is AppResult.Failure -> {
+                    _uiState.update { it.copy(isRondaMutating = false, error = res.error.message) }
+                }
+            }
+        }
+    }
+
+    fun remindRonda() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRondaMutating = true, error = null) }
+            when (val res = siagaRepository.remindRonda()) {
+                is AppResult.Success -> {
+                    _uiState.update { it.copy(isRondaMutating = false, feedbackMessage = res.data) }
+                }
+                is AppResult.Failure -> {
+                    _uiState.update { it.copy(isRondaMutating = false, error = res.error.message) }
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshRonda() {
+        val res = siagaRepository.getRondaSchedule()
+        if (res is AppResult.Success) {
+            _uiState.update { it.copy(rondaSchedule = res.data) }
+        }
+    }
+
     private fun startLocationPushLoop(shareId: String, groupId: String) {
         locationLoopJob?.cancel()
         locationLoopJob = viewModelScope.launch {
@@ -501,6 +673,7 @@ class SiagaViewModel @Inject constructor(
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     override fun onCleared() {
+        stopPtt()
         locationLoopJob?.cancel()
         super.onCleared()
     }

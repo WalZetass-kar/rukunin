@@ -106,7 +106,7 @@ fun AuthScreen(
                 ) {
                     RukuninBrandMark(modifier = Modifier.size(40.dp))
                     Text(
-                        text = "Rukunin",
+                        text = "RuangRT",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = RukuninColors.CharcoalText,
                     )
@@ -132,13 +132,13 @@ fun AuthScreen(
                     text = if (state.mode == AuthMode.LOGIN) {
                         "Masuk ke lingkungan Anda."
                     } else {
-                        "Buat akun Rukunin baru."
+                        "Buat akun RuangRT baru."
                     },
                     style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                     color = RukuninColors.CharcoalText,
                 )
                 Text(
-                    text = "Administrasi RT, pembayaran iuran, dan Rukunin Siaga dalam satu aplikasi.",
+                    text = "Administrasi RT, pembayaran iuran, dan RuangRT Siaga dalam satu aplikasi.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = RukuninColors.MutedSlate,
                 )
