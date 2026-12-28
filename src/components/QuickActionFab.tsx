@@ -1,25 +1,39 @@
 import React, { useEffect, useState } from 'react';
 import {
   CalendarClock,
+  CreditCard,
   FileText,
+  MapPin,
   MessageSquareWarning,
-  Package,
   Plus,
-  UserCheck,
-  Vote,
+  Radio,
+  Receipt,
+  Siren,
 } from 'lucide-react';
 
+export type QuickActionTarget =
+  | 'sos'
+  | 'ptt'
+  | 'payments'
+  | 'bills'
+  | 'letters'
+  | 'house_map'
+  | 'complaints'
+  | 'ronda';
+
 export interface QuickActionItem {
-  id: string;
+  id: QuickActionTarget;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  danger?: boolean;
   onClick: () => void;
 }
 
 export const QuickActionFab: React.FC<{
-  onNavigate: (target: 'letters' | 'complaints' | 'guests' | 'polls' | 'inventory' | 'ronda') => void;
+  mode?: 'admin' | 'resident';
+  onNavigate: (target: QuickActionTarget) => void;
   bottomClassName?: string;
-}> = ({ onNavigate, bottomClassName = 'bottom-5 lg:bottom-6' }) => {
+}> = ({ mode = 'admin', onNavigate, bottomClassName = 'bottom-5 lg:bottom-6' }) => {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -31,14 +45,24 @@ export const QuickActionFab: React.FC<{
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const actions: QuickActionItem[] = [
-    { id: 'letters', label: 'Surat Pengantar', icon: FileText, onClick: () => onNavigate('letters') },
-    { id: 'complaints', label: 'Lapor Warga', icon: MessageSquareWarning, onClick: () => onNavigate('complaints') },
-    { id: 'guests', label: 'Lapor Tamu 1×24 Jam', icon: UserCheck, onClick: () => onNavigate('guests') },
-    { id: 'ronda', label: 'Check-in Ronda', icon: CalendarClock, onClick: () => onNavigate('ronda') },
-    { id: 'polls', label: 'Voting Warga', icon: Vote, onClick: () => onNavigate('polls') },
-    { id: 'inventory', label: 'Inventaris Aset RT', icon: Package, onClick: () => onNavigate('inventory') },
-  ];
+  const actions: QuickActionItem[] =
+    mode === 'resident'
+      ? [
+          { id: 'sos', label: 'SOS Darurat', icon: Siren, danger: true, onClick: () => onNavigate('sos') },
+          { id: 'ptt', label: 'Walkie-Talkie', icon: Radio, onClick: () => onNavigate('ptt') },
+          { id: 'bills', label: 'Bayar Iuran', icon: Receipt, onClick: () => onNavigate('bills') },
+          { id: 'letters', label: 'Surat Pengantar', icon: FileText, onClick: () => onNavigate('letters') },
+          { id: 'complaints', label: 'Lapor Warga', icon: MessageSquareWarning, onClick: () => onNavigate('complaints') },
+          { id: 'ronda', label: 'Piket Ronda', icon: CalendarClock, onClick: () => onNavigate('ronda') },
+        ]
+      : [
+          { id: 'sos', label: 'SOS Darurat', icon: Siren, danger: true, onClick: () => onNavigate('sos') },
+          { id: 'ptt', label: 'Walkie-Talkie', icon: Radio, onClick: () => onNavigate('ptt') },
+          { id: 'payments', label: 'Verifikasi Iuran', icon: CreditCard, onClick: () => onNavigate('payments') },
+          { id: 'letters', label: 'Surat Pengantar', icon: FileText, onClick: () => onNavigate('letters') },
+          { id: 'house_map', label: 'Peta Rumah Warga', icon: MapPin, onClick: () => onNavigate('house_map') },
+          { id: 'ronda', label: 'Jadwal & Check-in Ronda', icon: CalendarClock, onClick: () => onNavigate('ronda') },
+        ];
 
   return (
     <>
@@ -65,11 +89,19 @@ export const QuickActionFab: React.FC<{
                     setOpen(false);
                     act.onClick();
                   }}
-                  className="rukunin-fab-item group inline-flex items-center gap-2.5 pl-3.5 pr-2.5 py-2.5 rounded-2xl border border-[#CFEBD9] bg-white hover:bg-[#EBF9F2] hover:border-[#5EBE97] text-[#0E3B2E] text-xs font-bold shadow-[0_10px_24px_-8px_rgba(7,29,22,0.28)]"
+                  className={`rukunin-fab-item group inline-flex items-center gap-2.5 pl-3.5 pr-2.5 py-2.5 rounded-2xl border text-xs font-bold shadow-[0_10px_24px_-8px_rgba(7,29,22,0.28)] ${
+                    act.danger
+                      ? 'border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#991B1B]'
+                      : 'border-[#CFEBD9] bg-white hover:bg-[#EBF9F2] hover:border-[#5EBE97] text-[#0E3B2E]'
+                  }`}
                 >
                   <span className="whitespace-nowrap">{act.label}</span>
-                  <span className="w-7 h-7 rounded-xl bg-[#D6F7E8] text-[#0E3B2E] flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110">
-                    <Icon className="w-4 h-4 text-[#2E7D5B]" />
+                  <span
+                    className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                      act.danger ? 'bg-[#DC2626] text-white' : 'bg-[#D6F7E8] text-[#0E3B2E]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 ${act.danger ? 'text-white' : 'text-[#2E7D5B]'}`} />
                   </span>
                 </button>
               );

@@ -13,16 +13,16 @@ import {
   ArrowUpRight,
   CalendarClock,
   ChevronRight,
+  CreditCard,
   FileText,
+  MapPin,
+  Megaphone,
   MessageSquareWarning,
-  Package,
   Plus,
   Radio,
   Receipt,
   ShieldCheck,
   Siren,
-  UserCheck,
-  Vote,
   Wallet,
 } from 'lucide-react';
 import { apiJson } from '../lib/firebase.ts';
@@ -435,21 +435,23 @@ export const DashboardView: React.FC<{
         </div>
       </section>
 
-      {/* Menu Aksi Cepat Layanan Warga */}
+      {/* Menu Aksi Cepat Prioritas RT */}
       <section className="rukunin-stagger-item rukunin-stagger-2 space-y-2.5">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold uppercase tracking-wider text-[#2E7D5B]">
-            Aksi Cepat Layanan RT
+            Aksi Cepat Prioritas
           </h2>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {[
+            { label: 'SOS Darurat', icon: Siren, danger: true, onClick: () => onNavigate('siaga', 'sos') },
+            { label: 'Walkie-Talkie', icon: Radio, onClick: () => onNavigate('siaga', 'ptt') },
+            { label: 'Pembayaran Iuran', icon: CreditCard, onClick: () => onNavigate('payments') },
             { label: 'Surat Pengantar', icon: FileText, onClick: () => onNavigate('letters') },
-            { label: 'Lapor Warga', icon: MessageSquareWarning, onClick: () => onNavigate('complaints') },
-            { label: 'Buku Tamu', icon: UserCheck, onClick: () => onNavigate('guests') },
+            { label: 'Peta Rumah Warga', icon: MapPin, onClick: () => onNavigate('house_map') },
             { label: 'Check-in Ronda', icon: CalendarClock, onClick: () => onNavigate('siaga', 'ronda') },
-            { label: 'Voting Warga', icon: Vote, onClick: () => onNavigate('polls') },
-            { label: 'Inventaris RT', icon: Package, onClick: () => onNavigate('inventory') },
+            { label: 'Lapor Warga', icon: MessageSquareWarning, onClick: () => onNavigate('complaints') },
+            { label: 'Pengumuman RT', icon: Megaphone, onClick: () => onNavigate('announcements') },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -457,12 +459,20 @@ export const DashboardView: React.FC<{
                 key={item.label}
                 type="button"
                 onClick={item.onClick}
-                className="rukunin-card-interactive rukunin-card-action rounded-2xl border bg-white p-3.5 text-left flex flex-col items-start gap-2.5 cursor-pointer"
+                className={`rukunin-card-interactive rukunin-card-action rounded-2xl border p-3.5 text-left flex items-center gap-3 cursor-pointer ${
+                  item.danger ? 'border-[#FCA5A5]/70 bg-[#FEF2F2]' : 'bg-white'
+                }`}
               >
-                <span className="w-9 h-9 rounded-xl bg-[#D6F7E8] text-[#0E3B2E] flex items-center justify-center shrink-0">
-                  <Icon className="w-4 h-4 text-[#2E7D5B]" />
+                <span
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    item.danger ? 'bg-[#DC2626] text-white' : 'bg-[#D6F7E8] text-[#0E3B2E]'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 ${item.danger ? 'text-white' : 'text-[#2E7D5B]'}`} />
                 </span>
-                <span className="text-xs font-bold text-[#0E3B2E] leading-tight">{item.label}</span>
+                <span className={`text-xs font-bold leading-tight ${item.danger ? 'text-[#991B1B]' : 'text-[#0E3B2E]'}`}>
+                  {item.label}
+                </span>
               </button>
             );
           })}

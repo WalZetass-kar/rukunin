@@ -1021,15 +1021,22 @@ export const ResidentPortal: React.FC<{
                     </button>
                   </div>
 
-                  {/* Menu Aksi Cepat Layanan Warga di Beranda */}
-                  <div className="rukunin-stagger-item rukunin-stagger-2 grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                  {/* Menu Aksi Cepat Prioritas Warga */}
+                  <div className="rukunin-stagger-item rukunin-stagger-2 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     {[
-                      { label: 'Surat RT', icon: FileText, onClick: () => navigateResidentTab('letters') },
+                      { label: 'SOS Darurat', icon: Siren, danger: true, onClick: () => navigateResidentTab('siaga', 'sos') },
+                      { label: 'Walkie-Talkie', icon: Radio, onClick: () => navigateResidentTab('siaga', 'ptt') },
+                      {
+                        label: 'Bayar Iuran',
+                        icon: Receipt,
+                        onClick: () => {
+                          setBillsSubTab('invoices');
+                          navigateResidentTab('bills');
+                        },
+                      },
+                      { label: 'Surat Pengantar', icon: FileText, onClick: () => navigateResidentTab('letters') },
                       { label: 'Lapor Warga', icon: MessageSquareWarning, onClick: () => navigateResidentTab('complaints') },
-                      { label: 'Lapor Tamu', icon: UserCheck, onClick: () => navigateResidentTab('guests') },
                       { label: 'Piket Ronda', icon: CalendarClock, onClick: () => navigateResidentTab('siaga', 'ronda') },
-                      { label: 'Voting RT', icon: Vote, onClick: () => navigateResidentTab('polls') },
-                      { label: 'Pinjam Aset', icon: Package, onClick: () => navigateResidentTab('inventory') },
                     ].map((qa) => {
                       const Icon = qa.icon;
                       return (
@@ -1037,12 +1044,20 @@ export const ResidentPortal: React.FC<{
                           key={qa.label}
                           type="button"
                           onClick={qa.onClick}
-                          className="rukunin-card-interactive rukunin-card-action rounded-2xl border bg-white p-3 text-center flex flex-col items-center justify-center gap-2 cursor-pointer"
+                          className={`rukunin-card-interactive rukunin-card-action rounded-2xl border p-3 text-left flex items-center gap-2.5 cursor-pointer ${
+                            qa.danger ? 'border-[#FCA5A5]/70 bg-[#FEF2F2]' : 'bg-white'
+                          }`}
                         >
-                          <span className="w-9 h-9 rounded-xl bg-[#D6F7E8] text-[#0E3B2E] flex items-center justify-center shrink-0">
-                            <Icon className="w-4 h-4 text-[#2E7D5B]" />
+                          <span
+                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                              qa.danger ? 'bg-[#DC2626] text-white' : 'bg-[#D6F7E8] text-[#0E3B2E]'
+                            }`}
+                          >
+                            <Icon className={`w-4 h-4 ${qa.danger ? 'text-white' : 'text-[#2E7D5B]'}`} />
                           </span>
-                          <span className="text-[11px] font-bold text-[#0E3B2E] leading-tight">{qa.label}</span>
+                          <span className={`text-xs font-bold leading-tight ${qa.danger ? 'text-[#991B1B]' : 'text-[#0E3B2E]'}`}>
+                            {qa.label}
+                          </span>
                         </button>
                       );
                     })}
@@ -1712,9 +1727,16 @@ export const ResidentPortal: React.FC<{
 
       {/* Floating Quick Action Button (Android-style speed dial above mobile bottom nav) */}
       <QuickActionFab
+        mode="resident"
         bottomClassName="bottom-20 lg:bottom-6"
         onNavigate={(target) => {
-          if (target === 'ronda') navigateResidentTab('siaga', 'ronda');
+          if (target === 'sos') navigateResidentTab('siaga', 'sos');
+          else if (target === 'ptt') navigateResidentTab('siaga', 'ptt');
+          else if (target === 'ronda') navigateResidentTab('siaga', 'ronda');
+          else if (target === 'bills' || target === 'payments') {
+            setBillsSubTab('invoices');
+            navigateResidentTab('bills');
+          } else if (target === 'house_map') navigateResidentTab('profile');
           else navigateResidentTab(target);
         }}
       />

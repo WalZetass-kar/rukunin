@@ -1416,8 +1416,12 @@ export default function App() {
         onCancel={() => setConfirmLogoutOpen(false)}
       />
       <QuickActionFab
+        mode="admin"
         onNavigate={(target) => {
-          if (target === 'ronda') handleNavigateSection('siaga', 'ronda');
+          if (target === 'sos') handleNavigateSection('siaga', 'sos');
+          else if (target === 'ptt') handleNavigateSection('siaga', 'ptt');
+          else if (target === 'ronda') handleNavigateSection('siaga', 'ronda');
+          else if (target === 'bills') handleNavigateSection('invoices');
           else handleNavigateSection(target);
         }}
       />
