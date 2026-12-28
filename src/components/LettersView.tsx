@@ -912,7 +912,7 @@ export const LettersView: React.FC<{
           <div className="space-y-4">
             {/* Realistic A4 Formal Indonesian RT Paper Preview */}
             <div
-              className="rounded-lg border border-[#CBD5E1] bg-white p-6 sm:p-8 text-[#000000] shadow-sm space-y-4 max-h-[64vh] overflow-y-auto"
+              className="rukunin-paper-sheet rounded-lg border border-[#CBD5E1] bg-white p-6 sm:p-8 text-[#000000] shadow-sm space-y-4 max-h-[64vh] overflow-y-auto"
               style={{ fontFamily: '"Times New Roman", Times, Georgia, serif' }}
             >
               {/* Classic Double-Rule Kop Surat */}

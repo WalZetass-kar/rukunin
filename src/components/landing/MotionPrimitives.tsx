@@ -39,19 +39,22 @@ export const WordRevealTitle: React.FC<WordRevealTitleProps> = ({
       const tokens = el.querySelectorAll('.word-reveal-token');
       if (tokens.length === 0) return;
 
+      const rect = el.getBoundingClientRect();
+      const alreadyInView = immediate || rect.top < window.innerHeight * 0.99;
+
       gsap.from(tokens, {
-        yPercent: 112,
+        yPercent: 90,
         opacity: 0,
-        duration: 0.62,
-        stagger: immediate ? 0.05 : 0.04,
+        duration: 0.56,
+        stagger: immediate ? 0.045 : 0.035,
         ease: 'power3.out',
         clearProps: 'transform,opacity',
-        ...(immediate
+        ...(alreadyInView
           ? {}
           : {
               scrollTrigger: {
                 trigger: el,
-                start: 'top 88%',
+                start: 'top 98%',
                 once: true,
               },
             }),

@@ -185,7 +185,7 @@ export const SignaturePadCard: React.FC<{
       {savedUrl && (
         <div className="rukunin-panel-swap rounded-xl border border-[#CFEBD9] bg-[#F2FAF6] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-14 w-36 rounded-lg border border-[#DCE6E1] bg-white p-1.5 flex items-center justify-center shrink-0">
+            <div className="rukunin-sig-canvas h-14 w-36 rounded-lg border border-[#DCE6E1] bg-white p-1.5 flex items-center justify-center shrink-0">
               <img
                 src={savedUrl}
                 alt="Tanda tangan tersimpan"
@@ -233,14 +233,14 @@ export const SignaturePadCard: React.FC<{
 
       {mode === 'draw' ? (
         <div key="sig-draw" className="rukunin-panel-swap space-y-2.5">
-          <div className="rounded-xl border-2 border-dashed border-[#A7D9C1] hover:border-[#2E7D5B] bg-white overflow-hidden transition-colors duration-200">
+          <div className="rukunin-sig-canvas rounded-xl border-2 border-dashed border-[#A7D9C1] hover:border-[#2E7D5B] bg-white overflow-hidden transition-colors duration-200">
             <canvas
               ref={canvasRef}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className="w-full h-[160px] sm:h-[180px] touch-none cursor-crosshair block bg-white"
+              className="rukunin-sig-canvas w-full h-[160px] sm:h-[180px] touch-none cursor-crosshair block bg-white"
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
