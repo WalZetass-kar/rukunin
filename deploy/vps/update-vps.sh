@@ -33,9 +33,8 @@ git pull --ff-only
 echo "[3/5] Membangun ulang image & restart container RuangRT..."
 docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" up -d --build app
 
-echo "[4/5] Menyinkronkan perubahan skema database..."
-sleep 4
-docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T app npm run db:push
+echo "[4/5] Menunggu RuangRT menyelesaikan bootstrap tabel & migrasi idempoten..."
+sleep 5
 
 echo "[5/5] Mengecek kesehatan layanan..."
 curl -fsS "http://127.0.0.1:${APP_BIND_PORT}/api/v1/health" && echo ""
