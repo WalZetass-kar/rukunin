@@ -25,6 +25,7 @@ interface AuthenticatedClient {
   tenantId: string;
   role: string;
   deviceId: string | null;
+  deviceUuid: string | null;
   sessionId: string | null;
   groupIds: Set<string>;
   connectedAt: number;
@@ -36,6 +37,7 @@ export interface ActivePttFloor {
   channelId: string;
   pttSessionId: string;
   clientSessionId: string;
+  speakerConnectionId: string | null;
   speakerUserId: string;
   speakerName: string;
   speakerDeviceId: string | null;
@@ -46,6 +48,8 @@ export interface ActivePttFloor {
   timer: NodeJS.Timeout;
   seenPacketIds: Set<string>;
 }
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const clientsById = new Map<string, AuthenticatedClient>();
 const floorByChannelId = new Map<string, ActivePttFloor>();
@@ -88,12 +92,14 @@ export function broadcastToSiagaGroup(
   data: Record<string, unknown>,
   excludeConnectionId?: string,
   excludeUserId?: string,
+  excludeDeviceUuid?: string | null,
 ) {
   for (const client of clientsById.values()) {
     if (client.tenantId !== tenantId) continue;
     if (!client.groupIds.has(groupId) && client.role !== 'rt_chair') continue;
     if (excludeConnectionId && client.connectionId === excludeConnectionId) continue;
     if (excludeUserId && client.userId === excludeUserId) continue;
+    if (excludeDeviceUuid && client.deviceUuid && client.deviceUuid === excludeDeviceUuid) continue;
     sendEnvelope(client.ws, event, tenantId, data);
   }
 }
@@ -233,6 +239,7 @@ export async function requestPttFloor(params: {
   fullName: string;
   role: string;
   deviceId: string | null;
+  connectionId?: string | null;
   groupId: string;
   channelId: string;
   priority: 'normal' | 'urgent' | 'emergency';
@@ -335,7 +342,9 @@ export async function requestPttFloor(params: {
   const maxDurationSec = Math.min(60, Math.max(10, group.pttMaxDurationSec || 30));
   const startedAt = Date.now();
   const expiresAt = startedAt + maxDurationSec * 1000;
-  const clientSessionId = params.clientSessionId || crypto.randomUUID();
+  const rawClientSessionId = params.clientSessionId?.trim() || '';
+  const clientSessionId = rawClientSessionId || crypto.randomUUID();
+  const dbClientSessionId = UUID_REGEX.test(clientSessionId) ? clientSessionId : crypto.randomUUID();
 
   const [inserted] = await db
     .insert(siagaPttSessions)
@@ -345,7 +354,7 @@ export async function requestPttFloor(params: {
       channelId,
       speakerUserId: userId,
       speakerDeviceId: deviceId,
-      clientSessionId,
+      clientSessionId: dbClientSessionId,
       transportMode: 'sfu_online',
       priority: priority === 'emergency' && canOverride ? 'emergency' : priority === 'urgent' ? 'urgent' : 'normal',
       startedAt: new Date(startedAt),
@@ -362,6 +371,7 @@ export async function requestPttFloor(params: {
     channelId,
     pttSessionId: inserted.id,
     clientSessionId,
+    speakerConnectionId: params.connectionId ?? null,
     speakerUserId: userId,
     speakerName: fullName,
     speakerDeviceId: deviceId,
@@ -618,6 +628,7 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
             tenantId,
             role: activeMembership.role,
             deviceId,
+            deviceUuid: deviceUuid || null,
             sessionId,
             groupIds: new Set(groupRows.map((g) => g.groupId)),
             connectedAt: Date.now(),
@@ -671,6 +682,7 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
             fullName: client.fullName,
             role: client.role,
             deviceId: client.deviceId,
+            connectionId: client.connectionId,
             groupId,
             channelId,
             priority,
@@ -732,7 +744,8 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
             if (oldest) floor.seenPacketIds.delete(oldest);
           }
 
-          // Exclude both sender connectionId AND sender userId so multi-tab / reconnect sockets never self-echo
+          // Exclude sender socket + duplicate tabs sharing the same browser deviceUuid so same-device never self-echoes,
+          // while allowing a second physical device (e.g. HP + Laptop) to hear audio cleanly even on the same account.
           broadcastToSiagaGroup(
             client.tenantId,
             floor.groupId,
@@ -744,12 +757,15 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
               client_session_id: floor.clientSessionId,
               speaker_user_id: client.userId,
               speaker_name: client.fullName,
+              sender_connection_id: client.connectionId,
+              sender_device_uuid: client.deviceUuid,
               mime_type: mimeType,
               chunk,
               seq,
             },
             client.connectionId,
-            client.userId,
+            undefined,
+            client.deviceUuid,
           );
           return;
         }
@@ -777,9 +793,12 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
       const closing = client;
       clientsById.delete(closing.connectionId);
 
-      // Release any floor currently held by this disconnecting user
+      // Release any floor currently held by this specific disconnecting socket
       for (const [chId, floor] of floorByChannelId.entries()) {
-        if (floor.tenantId === closing.tenantId && floor.speakerUserId === closing.userId) {
+        const isHoldingConnection = floor.speakerConnectionId
+          ? floor.speakerConnectionId === closing.connectionId
+          : floor.speakerUserId === closing.userId;
+        if (floor.tenantId === closing.tenantId && isHoldingConnection) {
           await releasePttFloor(chId, 'disconnected', closing.userId);
         }
       }

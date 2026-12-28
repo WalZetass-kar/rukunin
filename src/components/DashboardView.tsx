@@ -144,6 +144,8 @@ export const DashboardView: React.FC<{
   const [sosWindow, setSosWindow] = useState(() => getClientSosWindowStatus());
   const pttHoldStreamRef = useRef<MediaStream | null>(null);
   const pttHoldCtxRef = useRef<AudioContext | null>(null);
+  const pttHoldPreCtxRef = useRef<AudioContext | null>(null);
+  const pttHoldAwaitingMicRef = useRef<boolean>(false);
   const pttHoldSeqRef = useRef<number>(0);
   const pttHoldStateRef = useRef<'IDLE' | 'REQUESTING' | 'TRANSMITTING' | 'STOPPING'>('IDLE');
   const pttHoldUserPressingRef = useRef<boolean>(false);
@@ -237,6 +239,7 @@ export const DashboardView: React.FC<{
     };
 
     const stopOnBlur = () => {
+      if (pttHoldAwaitingMicRef.current) return;
       if (pttHoldStateRef.current === 'IDLE') return;
       pttHoldUserPressingRef.current = false;
       const sess = pttHoldClientSessionRef.current;
@@ -282,9 +285,11 @@ export const DashboardView: React.FC<{
         setHoldingTalkie(true);
         void (async () => {
           try {
+            pttHoldAwaitingMicRef.current = true;
             const stream = await navigator.mediaDevices.getUserMedia({
               audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
             });
+            pttHoldAwaitingMicRef.current = false;
             if (pttHoldStateRef.current !== 'TRANSMITTING' || !pttHoldUserPressingRef.current) {
               stream.getTracks().forEach((t) => t.stop());
               return;
@@ -293,7 +298,14 @@ export const DashboardView: React.FC<{
             const AudioCtx =
               window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
             if (!AudioCtx) return;
-            const ctx = new AudioCtx();
+            let ctx = pttHoldPreCtxRef.current;
+            pttHoldPreCtxRef.current = null;
+            if (!ctx || ctx.state === 'closed') {
+              ctx = new AudioCtx();
+            }
+            if (ctx.state === 'suspended') {
+              await ctx.resume().catch(() => {});
+            }
             pttHoldCtxRef.current = ctx;
             const src = ctx.createMediaStreamSource(stream);
             const proc = ctx.createScriptProcessor(4096, 1, 1);
@@ -339,6 +351,7 @@ export const DashboardView: React.FC<{
             proc.connect(silent);
             silent.connect(ctx.destination);
           } catch {
+            pttHoldAwaitingMicRef.current = false;
             setSiagaNotice('Izin mikrofon tidak tersedia di browser.');
             stopOnBlur();
           }
@@ -515,6 +528,20 @@ export const DashboardView: React.FC<{
           if (!siagaRealtime || !siagaSummary?.defaultGroupId || !siagaSummary.defaultChannelId) {
             onNavigate('siaga', 'ptt');
             return;
+          }
+          try {
+            const AudioCtx =
+              window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+            if (AudioCtx) {
+              if (!pttHoldPreCtxRef.current || pttHoldPreCtxRef.current.state === 'closed') {
+                pttHoldPreCtxRef.current = new AudioCtx();
+              }
+              if (pttHoldPreCtxRef.current.state === 'suspended') {
+                void pttHoldPreCtxRef.current.resume().catch(() => {});
+              }
+            }
+          } catch {
+            // Ignore
           }
           const clientSessionId =
             typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -696,16 +723,23 @@ export const DashboardView: React.FC<{
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <button
                   type="button"
-                  onPointerDown={() => {
-                    if (canQuickTalkie) void startHoldTalkie();
+                  onPointerDown={(e) => {
+                    if (!canQuickTalkie) return;
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {
+                      // Ignore
+                    }
+                    void startHoldTalkie();
                   }}
                   onClick={() => {
                     if (!canQuickTalkie) onNavigate('siaga', 'ptt');
                   }}
                   onPointerUp={stopHoldTalkie}
                   onPointerCancel={stopHoldTalkie}
-                  onPointerLeave={stopHoldTalkie}
-                  className={`group relative overflow-hidden select-none text-left rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-3 transition-all duration-200 cursor-pointer shadow-sm ${
+                  onLostPointerCapture={stopHoldTalkie}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`group relative overflow-hidden select-none touch-none text-left rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-3 transition-all duration-200 cursor-pointer shadow-sm ${
                     !canQuickTalkie
                       ? 'bg-gradient-to-br from-[#235348] to-[#1A3F37] border-[#4B8B76]/35'
                       : holdingTalkie
@@ -751,6 +785,7 @@ export const DashboardView: React.FC<{
                     </div>
                   </div>
                   <span
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       onNavigate('siaga', 'ptt');
@@ -796,7 +831,7 @@ export const DashboardView: React.FC<{
                           }`}
                         />
                         <span className="text-[10px] font-bold uppercase tracking-wider text-white/90">
-                          {sosWindow.isOpen ? 'Darurat · 08:00–17:00 WIB' : `Tutup · ${sosWindow.currentTimeWib} WIB`}
+                          {sosWindow.isOpen ? 'Darurat · Aktif 24 Jam' : `Tutup · ${sosWindow.currentTimeWib} WIB`}
                         </span>
                       </div>
                       <p className="mt-0.5 text-sm sm:text-base font-bold text-white leading-tight">

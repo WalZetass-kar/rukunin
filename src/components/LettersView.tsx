@@ -845,9 +845,17 @@ export const LettersView: React.FC<{
         open={createOpen}
         title="Ajukan Surat Pengantar RT"
         subtitle="Isi data pemohon dan keperluan surat. Setelah disetujui pengurus, PDF resmi + QR verifikasi langsung tersedia."
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          setCreateOpen(false);
+          setError(null);
+        }}
       >
         <form onSubmit={handleCreate} className="space-y-3.5">
+          {error && (
+            <div className="rounded-xl border border-[#DC2626]/30 bg-red-50 px-3.5 py-2.5 text-xs text-[#991B1B]">
+              {error}
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold text-[#202925] mb-1">Jenis Surat</label>
             <select
@@ -905,6 +913,7 @@ export const LettersView: React.FC<{
             <textarea
               rows={3}
               required
+              minLength={4}
               value={form.purpose}
               onChange={(e) => setForm((p) => ({ ...p, purpose: e.target.value }))}
               placeholder="Contoh: Pengurusan perpanjangan KTP elektronik di Kelurahan..."

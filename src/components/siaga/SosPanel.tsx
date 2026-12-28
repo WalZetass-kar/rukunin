@@ -438,7 +438,7 @@ export const SosPanel: React.FC<SosPanelProps> = ({
                 />
                 <span className="truncate">
                   {sosWindow.isOpen
-                    ? 'SOS Siap (08:00–17:00 WIB)'
+                    ? 'SOS Siap (Aktif 24 Jam)'
                     : `Tutup (${sosWindow.currentTimeWib} WIB)`}
                 </span>
               </div>
@@ -529,20 +529,24 @@ export const SosPanel: React.FC<SosPanelProps> = ({
                 <button
                   type="button"
                   disabled={sendingSos || !activeGroup || !sosWindow.isOpen}
-                  onMouseDown={startHold}
-                  onMouseUp={cancelHold}
-                  onMouseLeave={cancelHold}
-                  onTouchStart={(e) => {
+                  onPointerDown={(e) => {
                     e.preventDefault();
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {
+                      // Ignore unsupported pointer capture
+                    }
                     startHold();
                   }}
-                  onTouchEnd={(e) => {
+                  onPointerUp={(e) => {
                     e.preventDefault();
                     cancelHold();
                   }}
-                  onTouchCancel={cancelHold}
+                  onPointerCancel={cancelHold}
+                  onLostPointerCapture={cancelHold}
+                  onContextMenu={(e) => e.preventDefault()}
                   aria-label="Tahan selama 2 detik untuk mengirim SOS Darurat"
-                  className="select-none relative z-10 w-44 h-44 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] active:scale-95 transition-transform text-white shadow-xl flex flex-col items-center justify-center gap-1.5 border-4 border-white cursor-pointer disabled:bg-slate-400 disabled:cursor-not-allowed disabled:opacity-75"
+                  className="select-none touch-none relative z-10 w-44 h-44 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] active:scale-95 transition-transform text-white shadow-xl flex flex-col items-center justify-center gap-1.5 border-4 border-white cursor-pointer disabled:bg-slate-400 disabled:cursor-not-allowed disabled:opacity-75"
                 >
                   <Siren className="w-9 h-9" />
                   <span className="text-xl font-extrabold tracking-wider leading-none">SOS</span>

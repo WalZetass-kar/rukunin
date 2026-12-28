@@ -166,11 +166,10 @@ export function getClientSosWindowStatus(now: Date = new Date()) {
   }).formatToParts(now);
   const hour = (Number(parts.find((p) => p.type === 'hour')?.value ?? '0') || 0) % 24;
   const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0') || 0;
-  const totalMinutes = hour * 60 + minute;
   return {
-    isOpen: totalMinutes >= 8 * 60 && totalMinutes < 17 * 60,
-    startTime: '08:00',
-    endTime: '17:00',
+    isOpen: true,
+    startTime: '00:00',
+    endTime: '24:00',
     currentTimeWib: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
   };
 }

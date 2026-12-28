@@ -1124,7 +1124,7 @@ export const ResidentPortal: React.FC<{
                           <span className="min-w-0">
                             <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-white/90">
                               <span className={`h-1.5 w-1.5 rounded-full ${sosWindow.isOpen ? 'bg-[#FECACA]' : 'bg-[#CBD5E1]'}`} />
-                              {sosWindow.isOpen ? '08:00–17:00 WIB' : 'Di Luar Jam SOS'}
+                              {sosWindow.isOpen ? 'Aktif 24 Jam' : 'Di Luar Jam SOS'}
                             </span>
                             <span className="block text-sm font-bold text-white leading-tight mt-0.5">
                               {sosWindow.isOpen ? 'SOS Darurat' : 'Chat Siaga'}
@@ -1324,6 +1324,7 @@ export const ResidentPortal: React.FC<{
                 role="resident"
                 tenantId={tenantId}
                 sharedRealtime={globalSiaga.realtime}
+                sharedAudioControl={globalSiaga.audioControl}
               />
             )}
 

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { apiJson } from '../../lib/firebase.ts';
 import { useSiagaRealtime } from '../../hooks/useSiagaRealtime.ts';
+import type { SiagaAudioControl } from '../../hooks/useGlobalSiagaAudio.ts';
 import { SiagaWorkspaceSkeleton } from '../Skeletons.tsx';
 import { AnimatedNumber, ConfirmDialog, GreenBotanicalBackdrop } from '../UIPrimitives.tsx';
 import {
@@ -31,6 +32,7 @@ interface SiagaWorkspaceProps {
   role: string;
   tenantId: string;
   sharedRealtime?: ReturnType<typeof useSiagaRealtime>;
+  sharedAudioControl?: SiagaAudioControl;
 }
 
 export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
@@ -39,6 +41,7 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
   role,
   tenantId,
   sharedRealtime,
+  sharedAudioControl,
 }) => {
   const [data, setData] = useState<SiagaBootstrapData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -472,10 +475,12 @@ export const SiagaWorkspace: React.FC<SiagaWorkspaceProps> = ({
           currentUserId={data.me.userId}
           userRole={role}
           connectionState={realtime.connectionState}
+          deviceUuid={realtime.deviceUuid}
           activeFloors={realtime.activeFloors}
           sendWsEvent={realtime.sendWsEvent}
           subscribe={realtime.subscribe}
           disableIncomingPlayback={Boolean(sharedRealtime)}
+          audioControl={sharedAudioControl}
         />
       )}
 

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiJson } from '../../lib/firebase.ts';
 import type { SiagaConnectionState } from '../../hooks/useSiagaRealtime.ts';
+import type { SiagaAudioControl } from '../../hooks/useGlobalSiagaAudio.ts';
 import { Modal } from '../UIPrimitives.tsx';
 import {
   formatRelativeTimeId,
@@ -44,10 +45,12 @@ interface WalkieTalkiePanelProps {
   currentUserId: string;
   userRole: string;
   connectionState: SiagaConnectionState;
+  deviceUuid?: string;
   activeFloors: SiagaActiveFloor[];
   sendWsEvent: (event: string, data?: Record<string, unknown>) => boolean;
   subscribe: (handler: (envelope: SiagaWsEnvelope) => void) => () => void;
   disableIncomingPlayback?: boolean;
+  audioControl?: SiagaAudioControl;
 }
 
 function playRadioChirp(type: 'start' | 'end' | 'error') {
@@ -102,17 +105,23 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   currentUserId,
   userRole,
   connectionState,
+  deviceUuid = '',
   activeFloors,
   sendWsEvent,
   subscribe,
   disableIncomingPlayback = false,
+  audioControl,
 }) => {
   const activeGroup = groups.find((g) => g.id === selectedGroupId) ?? groups[0] ?? null;
   const [selectedChannelId, setSelectedChannelId] = useState<string>(
     activeGroup?.channels[0]?.id ?? '',
   );
-  const [muted, setMuted] = useState(false);
-  const [volume, setVolume] = useState(1.0);
+  const [localMuted, setLocalMuted] = useState(false);
+  const [localVolume, setLocalVolume] = useState(1.0);
+  const muted = audioControl ? audioControl.muted : localMuted;
+  const setMuted = audioControl ? audioControl.setMuted : setLocalMuted;
+  const volume = audioControl ? audioControl.volume : localVolume;
+  const setVolume = audioControl ? audioControl.setVolume : setLocalVolume;
   const [emergencyPriority, setEmergencyPriority] = useState(false);
   const [isRequesting, setIsRequesting] = useState(false);
   const [isTransmitting, setIsTransmitting] = useState(false);
@@ -131,6 +140,8 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   const pcmPendingRef = useRef<number[]>([]);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const preUnlockedTxCtxRef = useRef<AudioContext | null>(null);
+  const awaitingMicPermissionRef = useRef<boolean>(false);
   const rafRef = useRef<number | null>(null);
   const seqRef = useRef<number>(0);
   const mutedRef = useRef(muted);
@@ -154,6 +165,11 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   mutedRef.current = muted;
   volumeRef.current = volume;
   selectedChannelRef.current = selectedChannelId;
+
+  const currentFloor = activeFloors.find((f) => f.channelId === selectedChannelId) ?? null;
+  const isMeSpeakingFloor = isTransmitting;
+  const isSomeoneElseSpeaking = Boolean(currentFloor) && !isTransmitting;
+  const activeSpeakerReceiving = receivingAudioFrom || audioControl?.receivingFrom || null;
 
   useEffect(() => {
     if (rxGainRef.current && rxAudioCtxRef.current) {
@@ -187,12 +203,6 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   useEffect(() => {
     void loadSessions();
   }, [loadSessions]);
-
-  const currentFloor = activeFloors.find((f) => f.channelId === selectedChannelId) ?? null;
-  const isSomeoneElseSpeaking =
-    Boolean(currentFloor) && currentFloor?.speakerUserId !== currentUserId;
-  const isMeSpeakingFloor =
-    Boolean(currentFloor) && currentFloor?.speakerUserId === currentUserId;
 
   const activeChannel = activeGroup?.channels.find((c) => c.id === selectedChannelId) ?? null;
   const myMembership = activeGroup?.myMembership ?? null;
@@ -312,6 +322,7 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
       }
 
       try {
+        awaitingMicPermissionRef.current = true;
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
@@ -319,16 +330,23 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
             autoGainControl: true,
           },
         });
+        awaitingMicPermissionRef.current = false;
         if (!transmittingRef.current) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         mediaStreamRef.current = stream;
 
-        // Voice level meter & 16kHz PCM mono streamer via Web Audio API (cross-browser continuous playback)
+        // Voice level meter & 16kHz PCM mono streamer via Web Audio API.
+        // Reuse the AudioContext pre-unlocked synchronously during pointerdown so Chrome/Android
+        // never stalls ScriptProcessorNode in a suspended state!
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         if (!AudioCtx) return;
-        const ctx = new AudioCtx();
+        let ctx = preUnlockedTxCtxRef.current;
+        preUnlockedTxCtxRef.current = null;
+        if (!ctx || ctx.state === 'closed') {
+          ctx = new AudioCtx();
+        }
         if (ctx.state === 'suspended') {
           await ctx.resume().catch(() => {});
         }
@@ -421,9 +439,10 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
         processor.connect(silentGain);
         silentGain.connect(ctx.destination);
       } catch {
+        awaitingMicPermissionRef.current = false;
         setFeedback({
           kind: 'error',
-          text: 'Izin mikrofon ditolak atau tidak tersedia. Hak bicara aktif tanpa audio.',
+          text: 'Izin mikrofon ditolak atau tidak tersedia. Aktifkan izin mikrofon browser lalu tahan tombol lagi.',
         });
       }
     },
@@ -553,7 +572,10 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
         const chId = String(envelope.data.channel_id ?? '');
         if (chId !== selectedChannelRef.current) return;
         const speakerUserId = String(envelope.data.speaker_user_id ?? '');
-        if (txStateRef.current !== 'IDLE' || (speakerUserId && speakerUserId === currentUserId)) return;
+        const senderDeviceUuid = String(envelope.data.sender_device_uuid ?? '');
+        // Strict anti-echo: block ONLY when THIS device is transmitting or same browser tab (deviceUuid)
+        if (txStateRef.current !== 'IDLE') return;
+        if (senderDeviceUuid && deviceUuid && senderDeviceUuid === deviceUuid) return;
 
         const packetId =
           String(envelope.data.packet_id ?? '').trim() ||
@@ -645,7 +667,7 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
         }
       }
     });
-  }, [currentUserId, disableIncomingPlayback, loadSessions, playNextQueuedChunk, sendWsEvent, startLocalAudioCapture, stopTransmit, subscribe]);
+  }, [currentUserId, deviceUuid, disableIncomingPlayback, loadSessions, playNextQueuedChunk, sendWsEvent, startLocalAudioCapture, stopTransmit, subscribe]);
 
   // Countdown timer for active floor
   useEffect(() => {
@@ -671,6 +693,7 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
 
   useEffect(() => {
     const handleBlurOrHidden = () => {
+      if (awaitingMicPermissionRef.current) return;
       if (txStateRef.current !== 'IDLE' || isUserHoldingRef.current) {
         stopTransmit('focus_lost', true);
       }
@@ -692,6 +715,10 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
       if (rxTimeoutRef.current !== null) window.clearTimeout(rxTimeoutRef.current);
       if (requestTimeoutRef.current !== null) window.clearTimeout(requestTimeoutRef.current);
       stopTransmit('unmount', true);
+      if (preUnlockedTxCtxRef.current) {
+        void preUnlockedTxCtxRef.current.close().catch(() => {});
+        preUnlockedTxCtxRef.current = null;
+      }
       if (rxAudioCtxRef.current) {
         void rxAudioCtxRef.current.close().catch(() => {});
         rxAudioCtxRef.current = null;
@@ -702,6 +729,22 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   }, [stopTransmit]);
 
   const startTransmit = useCallback(() => {
+    // Synchronously unlock playback + capture AudioContext inside the user gesture!
+    audioControl?.unlock();
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        if (!preUnlockedTxCtxRef.current || preUnlockedTxCtxRef.current.state === 'closed') {
+          preUnlockedTxCtxRef.current = new AudioCtx();
+        }
+        if (preUnlockedTxCtxRef.current.state === 'suspended') {
+          void preUnlockedTxCtxRef.current.resume().catch(() => {});
+        }
+      }
+    } catch {
+      // Ignore AudioContext creation failure
+    }
+
     if (!activeGroup || !selectedChannelId || txStateRef.current !== 'IDLE') return;
     if (!canPtt) {
       setFeedback({
@@ -761,6 +804,7 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
     }, FLOOR_REQUEST_TIMEOUT_MS);
   }, [
     activeGroup,
+    audioControl,
     canOverride,
     canPtt,
     connectionState,
@@ -800,7 +844,10 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
   }, [canPtt, startTransmit, stopTransmit]);
 
   return (
-    <div className="rukunin-card-action rukunin-motif-siaga rounded-2xl border bg-white h-[calc(100dvh-10.5rem)] lg:h-[calc(100dvh-8.5rem)] min-h-[420px] max-h-[720px] p-4 sm:p-6 flex flex-col justify-between overflow-hidden">
+    <div
+      onPointerDown={() => audioControl?.unlock()}
+      className="rukunin-card-action rukunin-motif-siaga rounded-2xl border bg-white h-[calc(100dvh-10.5rem)] lg:h-[calc(100dvh-8.5rem)] min-h-[420px] max-h-[720px] p-4 sm:p-6 flex flex-col justify-between overflow-hidden"
+    >
       {/* Compact Top Bar: Channel Status + Icon Triggers (Mute, Settings, History) */}
       <div className="flex items-center justify-between gap-2">
         <button
@@ -820,9 +867,22 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {audioControl && !audioControl.unlocked && !muted && (
+            <button
+              type="button"
+              onClick={() => audioControl.unlock()}
+              className="min-h-[40px] px-2.5 inline-flex items-center gap-1.5 rounded-xl border border-[#2E7D5B]/35 bg-[#D6F7E8] text-[#0E3B2E] text-[11px] font-bold transition-colors animate-pulse cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Aktifkan Suara</span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setMuted((prev) => !prev)}
+            onClick={() => {
+              audioControl?.unlock();
+              setMuted((prev) => !prev);
+            }}
             title={muted ? 'Aktifkan Speaker' : 'Bisukan Speaker'}
             aria-label={muted ? 'Aktifkan Speaker' : 'Bisukan Speaker'}
             className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border transition-colors ${
@@ -954,11 +1014,13 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
             </span>
             <span className="text-xs opacity-85 tabular-nums">
               {!canPtt && isChannelAdminOnly && !isBroadcastSpeaker
-                ? 'Khusus Pengurus'
+                ? activeSpeakerReceiving
+                  ? `Menerima: ${activeSpeakerReceiving}`
+                  : 'Khusus Pengurus'
                 : isTransmitting
                   ? `${remainingSec} detik`
-                  : receivingAudioFrom
-                    ? 'Menerima Audio...'
+                  : activeSpeakerReceiving
+                    ? `Menerima: ${activeSpeakerReceiving}`
                     : 'Tekan & Tahan'}
             </span>
           </button>

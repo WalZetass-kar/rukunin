@@ -20,7 +20,10 @@ export function isSiagaBroadcastSpeakerRole(
   return BROADCAST_GROUP_ROLES.has(groupRole);
 }
 
-export function getSosWindowStatus(now: Date = new Date()): SosWindowStatus {
+export function getSosWindowStatus(
+  now: Date = new Date(),
+  restrictToWorkHours = process.env.SOS_RESTRICT_WORK_HOURS === 'true',
+): SosWindowStatus {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Jakarta',
     hour: '2-digit',
@@ -33,11 +36,21 @@ export function getSosWindowStatus(now: Date = new Date()): SosWindowStatus {
   const hour = Number.isFinite(hourRaw) ? hourRaw % 24 : 0;
   const minute = Number.isFinite(minuteRaw) ? minuteRaw : 0;
 
-  // Aktif pukul 08:00 s/d 17:00 WIB (tepat 17:00 ditutup pada 17:01, atau 08 <= jam < 17)
-  const minutesOfDay = hour * 60 + minute;
-  const isOpen = minutesOfDay >= 8 * 60 && minutesOfDay < 17 * 60;
   const hh = String(hour).padStart(2, '0');
   const mm = String(minute).padStart(2, '0');
+
+  if (!restrictToWorkHours) {
+    return {
+      isOpen: true,
+      startTime: '00:00',
+      endTime: '24:00',
+      timezone: 'Asia/Jakarta',
+      currentTimeWib: `${hh}:${mm}`,
+    };
+  }
+
+  const minutesOfDay = hour * 60 + minute;
+  const isOpen = minutesOfDay >= 8 * 60 && minutesOfDay < 17 * 60;
 
   return {
     isOpen,

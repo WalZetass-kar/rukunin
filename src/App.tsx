@@ -1385,6 +1385,7 @@ export default function App() {
                 role={active.role}
                 tenantId={active.tenantId}
                 sharedRealtime={globalSiaga.realtime}
+                sharedAudioControl={globalSiaga.audioControl}
               />
             )}
             {section === 'settings' && (
