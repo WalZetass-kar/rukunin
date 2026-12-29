@@ -226,8 +226,9 @@ export const ResidentPortal: React.FC<{
   userId?: string;
   userEmail: string;
   userRole: string;
+  isDemoReadOnly?: boolean;
   onExitPreview?: () => void;
-}> = ({ tenantId, tenantName, tenantLogoUrl, userId = '', userEmail, userRole, onExitPreview }) => {
+}> = ({ tenantId, tenantName, tenantLogoUrl, userId = '', userEmail, userRole, isDemoReadOnly = false, onExitPreview }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const parsedRoute = useMemo(() => parseResidentRoute(location.pathname), [location.pathname]);
@@ -944,6 +945,14 @@ export const ResidentPortal: React.FC<{
             </div>
           </div>
         </header>
+
+        {isDemoReadOnly && (
+          <div className="no-print border-b border-amber-300/70 bg-amber-50 px-4 sm:px-6 lg:px-8 py-2 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>Mode Demo Warga (Hanya Baca / Read-Only):</strong> Data pratinjau tidak dapat ditambah, diubah, atau dihapus.
+            </span>
+          </div>
+        )}
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto space-y-6">
         {loading ? (

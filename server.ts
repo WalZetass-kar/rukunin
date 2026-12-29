@@ -10,6 +10,7 @@ import { attachSiagaWebSocketServer } from './src/server/siagaWs.ts';
 import { startSiagaEscalationScheduler } from './src/server/siagaEscalation.ts';
 import { startRondaReminderScheduler } from './src/server/rondaRoutes.ts';
 import { ensureCommunityTables } from './src/server/communityBootstrap.ts';
+import { ensureSuperAdminFromEnv } from './src/server/bootstrapSuperAdmin.ts';
 import { resolveUserFromToken } from './src/middleware/auth.ts';
 import {
   getMediaCookieFromRequest,
@@ -97,6 +98,9 @@ async function startServer() {
   startRondaReminderScheduler();
   void ensureCommunityTables().catch((err) => {
     console.warn('[community] Deferred table bootstrap (will retry on first request):', err?.message || err);
+  });
+  void ensureSuperAdminFromEnv().catch((err) => {
+    console.warn('[auth] Deferred superadmin bootstrap:', err?.message || err);
   });
 
   if (process.env.NODE_ENV === 'production') {

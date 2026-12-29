@@ -20,7 +20,14 @@ import {
   tenants,
   users,
 } from '../db/schema.ts';
-import { requireAuth, requireTenantRole, type AuthRequest, type AppRole } from '../middleware/auth.ts';
+import {
+  isDemoTenantRecord,
+  isDemoUserAccount,
+  requireAuth,
+  requireTenantRole,
+  type AuthRequest,
+  type AppRole,
+} from '../middleware/auth.ts';
 import {
   DomainError,
   approveAndPostExpense,
@@ -257,63 +264,20 @@ apiRouter.post('/auth/demo-login', async (req, res) => {
       throw new DomainError(403, 'DEMO_DISABLED', 'Login demo lokal dinonaktifkan pada mode produksi.');
     }
 
+    if (req.body?.role === 'super_admin') {
+      throw new DomainError(
+        403,
+        'DEMO_SUPERADMIN_DISABLED',
+        'Akses Super Admin hanya melalui login email & kata sandi khusus.',
+      );
+    }
+
     const requestedRole =
-      req.body?.role === 'super_admin'
-        ? 'super_admin'
-        : req.body?.role === 'resident'
-          ? 'resident'
+      req.body?.role === 'resident'
+        ? 'resident'
+        : req.body?.role === 'treasurer'
+          ? 'treasurer'
           : 'rt_chair';
-
-    if (requestedRole === 'super_admin' && process.env.DISABLE_DEMO_SUPERADMIN === 'true') {
-      throw new DomainError(403, 'DEMO_SUPERADMIN_DISABLED', 'Login demo Super Admin dinonaktifkan.');
-    }
-
-    if (requestedRole === 'super_admin') {
-      const adminEmail = 'superadmin@rukunin.local';
-      let [adminUser] = await db
-        .select()
-        .from(users)
-        .where(eq(users.email, adminEmail))
-        .limit(1);
-
-      if (!adminUser) {
-        const [inserted] = await db
-          .insert(users)
-          .values({
-            uid: 'local:demo-superadmin',
-            email: adminEmail,
-            passwordHash: hashPassword('rukunin-demo-123'),
-            fullName: 'Super Admin RuangRT',
-            phone: null,
-            isActive: true,
-            isPlatformAdmin: true,
-          })
-          .returning();
-        adminUser = inserted;
-      } else if (!adminUser.isPlatformAdmin) {
-        const [updated] = await db
-          .update(users)
-          .set({ isPlatformAdmin: true })
-          .where(eq(users.id, adminUser.id))
-          .returning();
-        adminUser = updated;
-      }
-
-      const token = signLocalToken(adminUser);
-      setMediaAuthCookie(res, req, adminUser.id);
-      res.json({
-        token,
-        user: {
-          id: adminUser.id,
-          uid: adminUser.uid,
-          email: adminUser.email,
-          fullName: adminUser.fullName,
-          phone: adminUser.phone,
-          isPlatformAdmin: true,
-        },
-      });
-      return;
-    }
 
     const chairEmail = 'demo@rukunin.local';
     let [chairUser] = await db
@@ -350,6 +314,60 @@ apiRouter.post('/auth/demo-login', async (req, res) => {
         .from(memberships)
         .where(and(eq(memberships.userId, chairUser.id), eq(memberships.status, 'active')))
         .limit(1);
+    }
+
+    if (requestedRole === 'treasurer') {
+      const demoTenantId = chairMemberships[0].tenantId;
+      const treasurerEmail = 'bendahara-demo@rukunin.local';
+      let [treasurerUser] = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, treasurerEmail))
+        .limit(1);
+
+      if (!treasurerUser) {
+        const [inserted] = await db
+          .insert(users)
+          .values({
+            uid: 'local:demo-treasurer',
+            email: treasurerEmail,
+            passwordHash: hashPassword('rukunin-demo-123'),
+            fullName: 'Ibu Rina (Bendahara Demo)',
+            phone: '081288100201',
+            isActive: true,
+          })
+          .returning();
+        treasurerUser = inserted;
+      }
+
+      const [existingMembership] = await db
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(and(eq(memberships.tenantId, demoTenantId), eq(memberships.userId, treasurerUser.id)))
+        .limit(1);
+
+      if (!existingMembership) {
+        await db.insert(memberships).values({
+          tenantId: demoTenantId,
+          userId: treasurerUser.id,
+          role: 'treasurer',
+          status: 'active',
+        });
+      }
+
+      const token = signLocalToken(treasurerUser);
+      setMediaAuthCookie(res, req, treasurerUser.id);
+      res.json({
+        token,
+        user: {
+          id: treasurerUser.id,
+          uid: treasurerUser.uid,
+          email: treasurerUser.email,
+          fullName: treasurerUser.fullName,
+          phone: treasurerUser.phone,
+        },
+      });
+      return;
     }
 
     if (requestedRole === 'resident') {
@@ -554,8 +572,12 @@ apiRouter.get('/auth/me', requireAuth, async (req: AuthRequest, res) => {
       .where(and(eq(joinRequests.userId, dbUser.id), eq(joinRequests.status, 'pending')));
 
     setMediaAuthCookie(res, req, dbUser.id);
+    const isDemoReadOnly =
+      isDemoUserAccount(dbUser) ||
+      (!dbUser.isPlatformAdmin && isDemoTenantRecord(activeMembership));
     res.json({
       user: dbUser,
+      isDemoReadOnly,
       memberships: activeList,
       activeMembership,
       linkedResident,

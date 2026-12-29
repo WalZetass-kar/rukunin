@@ -32,6 +32,45 @@ export interface AuthRequest extends Request {
   tenantContext?: TenantContext;
 }
 
+const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const DEMO_ALLOWED_POST_PATHS = [
+  '/siaga/devices/register',
+  '/invitations/validate',
+  '/auth/logout',
+];
+
+export function isDemoUserAccount(
+  user: Pick<DbUserRecord, 'uid' | 'email'> | undefined | null,
+): boolean {
+  if (!user) return false;
+  const uid = (user.uid || '').toLowerCase();
+  const email = (user.email || '').toLowerCase();
+  return (
+    uid.startsWith('local:demo-') ||
+    email === 'demo@rukunin.local' ||
+    email === 'warga-demo@rukunin.local' ||
+    email === 'bendahara-demo@rukunin.local'
+  );
+}
+
+export function isDemoTenantRecord(
+  tenant: { name?: string | null; tenantCode?: string | null } | undefined | null,
+): boolean {
+  if (!tenant) return false;
+  const code = (tenant.tenantCode || '').toUpperCase();
+  const name = (tenant.name || '').trim().toLowerCase();
+  return (
+    code.startsWith('RT05-') ||
+    code.startsWith('DEMO-') ||
+    name === 'rt 05 / rw 03 taman harmoni'
+  );
+}
+
+function isDemoAllowedReadOnlyMutation(req: Request): boolean {
+  const fullPath = `${req.baseUrl || ''}${req.path || ''}`.toLowerCase();
+  return DEMO_ALLOWED_POST_PATHS.some((allowed) => fullPath.endsWith(allowed));
+}
+
 async function upsertAuthenticatedUser(decoded: DecodedIdToken): Promise<DbUserRecord> {
   const email = decoded.email ?? `${decoded.uid}@rukunin.local`;
   const displayName =
@@ -133,6 +172,23 @@ export const requireAuth = async (
     }
     req.firebaseUser = resolved.firebaseUser;
     req.dbUser = resolved.dbUser;
+
+    // Strict Read-Only enforcement for demo/dummy accounts across all mutating endpoints
+    if (
+      MUTATION_METHODS.has(req.method.toUpperCase()) &&
+      isDemoUserAccount(resolved.dbUser) &&
+      !isDemoAllowedReadOnlyMutation(req)
+    ) {
+      res.status(403).json({
+        error: {
+          code: 'DEMO_READ_ONLY',
+          message:
+            'Mode Demo bersifat hanya-baca (Read-Only). Tidak dapat menambah, mengubah, atau menghapus data dummy. Silakan daftar akun untuk mengelola RT Anda sendiri.',
+        },
+      });
+      return;
+    }
+
     next();
   } catch (error) {
     console.error('Error verifying auth token:', error);
@@ -224,6 +280,24 @@ export const requireTenantRole = (allowedRoles?: AppRole[]) => {
         role,
         membershipId: selected.membershipId,
       };
+
+      // Second layer: protect dummy RT tenant from mutations by any non-SuperAdmin account
+      if (
+        MUTATION_METHODS.has(req.method.toUpperCase()) &&
+        !req.dbUser.isPlatformAdmin &&
+        isDemoTenantRecord(selected) &&
+        !isDemoAllowedReadOnlyMutation(req)
+      ) {
+        res.status(403).json({
+          error: {
+            code: 'DEMO_READ_ONLY',
+            message:
+              'Data lingkungan Demo bersifat hanya-baca (Read-Only) dan tidak dapat ditambah, diubah, atau dihapus.',
+          },
+        });
+        return;
+      }
+
       next();
     } catch (error) {
       console.error('Tenant context resolution error:', error);

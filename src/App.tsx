@@ -109,6 +109,7 @@ interface MeResponse {
     phone: string | null;
     isPlatformAdmin?: boolean;
   };
+  isDemoReadOnly?: boolean;
   memberships: MembershipRecord[];
   activeMembership: MembershipRecord | null;
   linkedResident: {
@@ -702,6 +703,7 @@ export default function App() {
           userId={me.user.id}
           userEmail={me.user.email}
           userRole={active.role}
+          isDemoReadOnly={Boolean(me.isDemoReadOnly)}
           onExitPreview={!isResidentOnly ? () => navigate('/dashboard') : undefined}
         />
         <OfflineIndicator />
@@ -1303,6 +1305,23 @@ export default function App() {
               </div>
             </div>
           </header>
+
+          {me.isDemoReadOnly && (
+            <div className="no-print border-b border-amber-300/70 bg-amber-50 px-4 sm:px-6 lg:px-8 py-2 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Mode Demo (Hanya Baca / Read-Only):</strong> Data pratinjau hanya dapat dilihat dan tidak dapat ditambah, diubah, atau dihapus.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void logOut().then(() => navigate('/daftar'));
+                }}
+                className="font-bold text-[#0E3B2E] underline underline-offset-2 hover:text-[#174D38]"
+              >
+                Daftar Akun RT Asli
+              </button>
+            </div>
+          )}
 
           <main className="flex-1 px-4 sm:px-6 lg:px-8 py-7 max-w-7xl w-full mx-auto">
             <div

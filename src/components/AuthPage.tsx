@@ -77,7 +77,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
-  const handleDemo = async (role: 'rt_chair' | 'treasurer' | 'resident' | 'super_admin') => {
+  const handleDemo = async (role: 'rt_chair' | 'treasurer' | 'resident') => {
     setError(null);
     setBusy(true);
     try {
@@ -277,12 +277,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </form>
             </div>
 
-            {/* Compact Demo Role Switcher */}
+            {/* Compact Demo Role Switcher (Read-Only, without Super Admin) */}
             <div className="pt-2.5 border-t border-[#E2EAE6]">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#52605A] mb-1.5">
-                Akses Cepat Akun Demo
+                Pratinjau Akun Demo (Hanya Baca / Read-Only)
               </p>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   disabled={busy}
@@ -309,15 +309,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 >
                   <User className="w-3.5 h-3.5 shrink-0 text-[#2E765D]" />
                   <span>Warga</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleDemo('super_admin')}
-                  className="rukunin-btn-secondary h-8 sm:h-9 px-2 text-[11px] sm:text-xs whitespace-nowrap"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>Super Admin</span>
                 </button>
               </div>
             </div>

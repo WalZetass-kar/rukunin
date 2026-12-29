@@ -538,13 +538,15 @@ export const WalkieTalkiePanel: React.FC<WalkieTalkiePanelProps> = ({
         setFeedback({
           kind: 'error',
           text:
-            reason === 'CHANNEL_BUSY'
-              ? `Saluran sedang digunakan oleh ${speaker}. Tunggu hingga selesai.`
-              : reason === 'PTT_ADMIN_ONLY_CHANNEL'
-                ? 'Kanal ini mode Siaran Pengurus RT. Hanya admin/pengurus yang dapat berbicara di Walkie-Talkie.'
-                : reason === 'PTT_MUTED_OR_FORBIDDEN'
-                  ? 'Akun Anda sedang dibatasi untuk berbicara di grup ini.'
-                  : 'Gagal mengambil hak bicara saluran.',
+            reason === 'DEMO_READ_ONLY'
+              ? 'Mode Demo bersifat hanya-baca (Read-Only). Masuk dengan akun asli untuk menyiarkan Walkie-Talkie.'
+              : reason === 'CHANNEL_BUSY'
+                ? `Saluran sedang digunakan oleh ${speaker}. Tunggu hingga selesai.`
+                : reason === 'PTT_ADMIN_ONLY_CHANNEL'
+                  ? 'Kanal ini mode Siaran Pengurus RT. Hanya admin/pengurus yang dapat berbicara di Walkie-Talkie.'
+                  : reason === 'PTT_MUTED_OR_FORBIDDEN'
+                    ? 'Akun Anda sedang dibatasi untuk berbicara di grup ini.'
+                    : 'Gagal mengambil hak bicara saluran.',
         });
       } else if (envelope.event === 'ptt.stopped') {
         const chId = String(envelope.data.channel_id ?? '');

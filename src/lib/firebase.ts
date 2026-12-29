@@ -153,7 +153,7 @@ export const registerWithEmail = (email: string, password: string, fullName: str
   postLocalAuth('/api/v1/auth/register', { email, password, fullName });
 
 export const loginLocalDemo = (
-  role: 'rt_chair' | 'treasurer' | 'resident' | 'super_admin' = 'rt_chair',
+  role: 'rt_chair' | 'treasurer' | 'resident' = 'rt_chair',
 ) => postLocalAuth('/api/v1/auth/demo-login', { role });
 
 export const logOut = async () => {

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type http from 'http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { and, desc, eq } from 'drizzle-orm';
-import { resolveUserFromToken } from '../middleware/auth.ts';
+import { isDemoUserAccount, resolveUserFromToken } from '../middleware/auth.ts';
 import { db } from '../db/index.ts';
 import {
   memberships,
@@ -24,6 +24,7 @@ interface AuthenticatedClient {
   fullName: string;
   tenantId: string;
   role: string;
+  isDemoReadOnly: boolean;
   deviceId: string | null;
   deviceUuid: string | null;
   sessionId: string | null;
@@ -627,6 +628,7 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
             fullName: dbUser.fullName,
             tenantId,
             role: activeMembership.role,
+            isDemoReadOnly: isDemoUserAccount(dbUser),
             deviceId,
             deviceUuid: deviceUuid || null,
             sessionId,
@@ -675,6 +677,15 @@ export function attachSiagaWebSocketServer(httpServer: http.Server) {
             data.priority === 'emergency' || data.priority === 'urgent' ? data.priority : 'normal';
           const clientSessionId =
             typeof data.client_session_id === 'string' ? data.client_session_id : undefined;
+
+          if (client.isDemoReadOnly) {
+            sendEnvelope(ws, 'ptt.denied', client.tenantId, {
+              channel_id: channelId,
+              client_session_id: clientSessionId ?? null,
+              reason: 'DEMO_READ_ONLY',
+            });
+            return;
+          }
 
           const result = await requestPttFloor({
             tenantId: client.tenantId,
