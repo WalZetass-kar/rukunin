@@ -144,6 +144,14 @@ interface ResidentPortalData {
     qrisLabel: string | null;
     bankAccountInfo: string | null;
   };
+  feeTypes?: Array<{
+    id: string;
+    name: string;
+    amount: string;
+    frequency: string;
+    dueDay: number | null;
+  }>;
+  allowPartialPayments?: boolean;
 }
 
 const RESIDENT_SIAGA_SUBMENU: Array<{
@@ -269,6 +277,8 @@ export const ResidentPortal: React.FC<{
   const [payError, setPayError] = useState<string | null>(null);
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
   const [copiedPayField, setCopiedPayField] = useState<'amount' | 'bank' | null>(null);
+  const [feeRatesModalOpen, setFeeRatesModalOpen] = useState(false);
+  const [customPartialPay, setCustomPartialPay] = useState(false);
 
   // Resident profile edit state
   const [profileName, setProfileName] = useState('');
@@ -363,6 +373,7 @@ export const ResidentPortal: React.FC<{
     setPayNote('');
     setPayError(null);
     setCopiedPayField(null);
+    setCustomPartialPay(false);
   };
 
   const handleCopyPayValue = async (field: 'amount' | 'bank', value: string) => {
@@ -1274,6 +1285,16 @@ export const ResidentPortal: React.FC<{
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {(data.feeTypes?.length ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setFeeRatesModalOpen(true)}
+                        className="min-h-[38px] px-3.5 rounded-xl border border-[#CFEBD9] bg-[#EBF9F2] hover:bg-[#D6F7E8] text-[#0E3B2E] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        <Receipt className="w-3.5 h-3.5 text-[#2E7D5B]" />
+                        <span>Tarif Iuran RT</span>
+                      </button>
+                    )}
                     {billsSubTab === 'invoices' && Boolean(data.resident) && payableInvoices.length >= 2 && (
                       <button
                         type="button"
@@ -1310,6 +1331,43 @@ export const ResidentPortal: React.FC<{
                     </div>
                   </div>
                 </div>
+
+                {billsSubTab === 'invoices' && (data.feeTypes?.length ?? 0) > 0 && (
+                  <div className="rounded-2xl border border-[#CFEBD9] bg-[#F3FBF7] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#2E7D5B]">
+                        Ketentuan Tarif Iuran Resmi {tenantName}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#173C35]">
+                        {data.feeTypes!.map((ft) => (
+                          <span key={ft.id} className="inline-flex items-center gap-1">
+                            <span>{ft.name}:</span>
+                            <strong className="tabular-nums">{formatRupiah(Number(ft.amount) || 0)}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-left sm:text-right">
+                        <p className="text-[10px] uppercase tracking-wider text-[#52605A]">Total Rutin / Bulan</p>
+                        <p className="text-sm font-extrabold text-[#0E3B2E] tabular-nums">
+                          {formatRupiah(
+                            data.feeTypes!
+                              .filter((ft) => ft.frequency === 'monthly')
+                              .reduce((sum, ft) => sum + (Number(ft.amount) || 0), 0),
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFeeRatesModalOpen(true)}
+                        className="min-h-[34px] px-3 rounded-lg border border-[#BFD9CC] bg-white hover:bg-[#EBF9F2] text-[11px] font-semibold text-[#0E3B2E] whitespace-nowrap cursor-pointer"
+                      >
+                        Rincian
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {billsSubTab === 'invoices' ? (
                   data.invoices.length === 0 ? (
@@ -1698,13 +1756,13 @@ export const ResidentPortal: React.FC<{
         open={payingInvoices.length > 0}
         title={
           payingInvoices.length > 1
-            ? `Konfirmasi Bayar ${payingInvoices.length} Tagihan Sekaligus`
-            : 'Konfirmasi Pembayaran Iuran'
+            ? `Pembayaran ${payingInvoices.length} Tagihan Iuran RT`
+            : `Bayar ${payingInvoices[0]?.feeNameSnapshot ?? 'Iuran RT'}`
         }
         subtitle={
           payingInvoices.length === 1
-            ? `${payingInvoices[0].feeNameSnapshot} (${payingInvoices[0].periodLabel})`
-            : payingInvoices.map((i) => `${i.feeNameSnapshot} (${i.periodLabel})`).join(' · ')
+            ? `Periode ${payingInvoices[0].periodLabel} · Nominal resmi ditetapkan pengurus ${tenantName}`
+            : `Total gabungan ${payingInvoices.length} tagihan resmi ${tenantName}`
         }
         onClose={() => setPayingInvoices([])}
       >
@@ -1714,6 +1772,64 @@ export const ResidentPortal: React.FC<{
               {payError}
             </div>
           )}
+
+          {/* Fixed Official RT Nominal Summary Banner (Always Visible for All Payment Methods) */}
+          <div className="rounded-2xl border border-[#BFD9CC] bg-[#EBF9F2] p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#2E7D5B]">
+                  Nominal Iuran Resmi Ditetapkan RT
+                </p>
+                <p className="mt-0.5 text-2xl font-extrabold text-[#0E3B2E] tabular-nums leading-tight">
+                  {formatRupiah(Number(payAmount) || 0)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyPayValue('amount', String(Math.round(Number(payAmount) || 0)))}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFD9CC] bg-white px-3 py-2 text-[11px] font-bold text-[#0E3B2E] hover:bg-[#D6F7E8] shrink-0 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 text-[#2E7D5B]" />
+                {copiedPayField === 'amount' ? 'Tersalin!' : 'Salin Nominal'}
+              </button>
+            </div>
+
+            <div className="border-t border-[#CFEBD9] pt-2 space-y-1">
+              {payingInvoices.map((inv) => {
+                const rem = Math.max(0, Number(inv.amount) - Number(inv.paidAmount));
+                return (
+                  <div key={inv.id} className="flex items-center justify-between gap-2 text-xs text-[#173C35]">
+                    <span className="truncate">
+                      {inv.feeNameSnapshot} <span className="text-[#52605A]">({inv.periodLabel})</span>
+                    </span>
+                    <span className="font-bold tabular-nums shrink-0">{formatRupiah(rem)}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {data?.allowPartialPayments && payingInvoices.length === 1 && (
+              <div className="pt-1 flex items-center justify-between gap-2 border-t border-[#CFEBD9]">
+                <span className="text-[11px] text-[#52605A]">
+                  RT mengizinkan pembayaran sebagian (cicilan).
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !customPartialPay;
+                    setCustomPartialPay(next);
+                    if (!next && payingInvoices[0]) {
+                      const fullRem = Math.max(0, Number(payingInvoices[0].amount) - Number(payingInvoices[0].paidAmount));
+                      setPayAmount(String(fullRem));
+                    }
+                  }}
+                  className="text-[11px] font-bold text-[#2E7D5B] hover:underline shrink-0 cursor-pointer"
+                >
+                  {customPartialPay ? 'Pakai Nominal Penuh' : 'Ubah Nominal Cicil'}
+                </button>
+              </div>
+            )}
+          </div>
 
           <div>
             <label className="block text-xs font-medium text-[#475569] mb-1.5">Metode Pembayaran</label>
@@ -1836,19 +1952,23 @@ export const ResidentPortal: React.FC<{
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1">Nominal Dibayar (Rp)</label>
-            <input
-              type="number"
-              required
-              min={1}
-              step="1"
-              disabled={payingInvoices.length > 1}
-              value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
-              className="w-full min-h-[42px] rounded-lg border border-[#E2E8F0] px-3 text-sm tabular-nums disabled:bg-[#F8FAFC]"
-            />
-          </div>
+          {customPartialPay && data?.allowPartialPayments && payingInvoices.length === 1 && (
+            <div>
+              <label className="block text-xs font-medium text-[#475569] mb-1">
+                Nominal Cicilan / Sebagian (Rp)
+              </label>
+              <input
+                type="number"
+                required
+                min={1}
+                max={Math.max(1, Number(payingInvoices[0].amount) - Number(payingInvoices[0].paidAmount))}
+                step="1"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                className="w-full min-h-[42px] rounded-lg border border-[#E2E8F0] px-3 text-sm tabular-nums"
+              />
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-medium text-[#475569] mb-1.5">
@@ -1961,6 +2081,82 @@ export const ResidentPortal: React.FC<{
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal Popup: Daftar Tarif Iuran Resmi RT */}
+      <Modal
+        open={feeRatesModalOpen}
+        title={`Tarif Iuran Resmi ${tenantName}`}
+        subtitle="Nominal iuran resmi yang telah ditetapkan oleh pengurus RT untuk setiap rumah."
+        onClose={() => setFeeRatesModalOpen(false)}
+      >
+        <div className="space-y-4">
+          {(data?.feeTypes?.length ?? 0) === 0 ? (
+            <p className="text-xs text-[#64748B]">Pengurus RT belum menambahkan daftar tarif iuran rutin.</p>
+          ) : (
+            <>
+              <div className="divide-y divide-[#E8EFEA] rounded-xl border border-[#DCE6E1] bg-white overflow-hidden">
+                {data!.feeTypes!.map((ft) => (
+                  <div key={ft.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#0E3B2E] truncate">{ft.name}</p>
+                      <p className="text-[11px] text-[#52605A]">
+                        {ft.frequency === 'monthly'
+                          ? `Rutin Bulanan${ft.dueDay ? ` · Jatuh tempo tgl ${ft.dueDay}` : ''}`
+                          : ft.frequency === 'one_time'
+                            ? 'Insidental / Sekali Bayar'
+                            : ft.frequency}
+                      </p>
+                    </div>
+                    <span className="text-sm font-extrabold text-[#173C35] tabular-nums shrink-0">
+                      {formatRupiah(Number(ft.amount) || 0)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-xl border border-[#BFD9CC] bg-[#EBF9F2] px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-xs font-bold text-[#0E3B2E]">Total Iuran Bulanan per Rumah</span>
+                <span className="text-base font-extrabold text-[#0E3B2E] tabular-nums">
+                  {formatRupiah(
+                    data!.feeTypes!
+                      .filter((ft) => ft.frequency === 'monthly')
+                      .reduce((sum, ft) => sum + (Number(ft.amount) || 0), 0),
+                  )}
+                </span>
+              </div>
+
+              {data?.paymentSettings?.bankAccountInfo && (
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#334155]">
+                  <span className="font-semibold text-[#0E3B2E]">Rekening / E-Wallet Kas RT: </span>
+                  {data.paymentSettings.bankAccountInfo}
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            {payableInvoices.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFeeRatesModalOpen(false);
+                  openPayModal(payableInvoices);
+                }}
+                className="rukunin-btn-primary min-h-[40px] px-4 text-xs"
+              >
+                Bayar Tagihan Aktif ({payableInvoices.length})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setFeeRatesModalOpen(false)}
+              className="rukunin-btn-outline min-h-[40px] px-4 text-xs"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
       </Modal>
 
       {/* Receipt Image Lightbox Modal */}

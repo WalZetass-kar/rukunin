@@ -2788,10 +2788,23 @@ apiRouter.get(
           qrisImageUrl: tenants.qrisImageUrl,
           qrisLabel: tenants.qrisLabel,
           bankAccountInfo: tenants.bankAccountInfo,
+          allowPartialPayments: tenants.allowPartialPayments,
         })
         .from(tenants)
         .where(eq(tenants.id, ctx.tenantId))
         .limit(1);
+
+      const activeFeeTypes = await db
+        .select({
+          id: feeTypes.id,
+          name: feeTypes.name,
+          amount: feeTypes.amount,
+          frequency: feeTypes.frequency,
+          dueDay: feeTypes.dueDay,
+        })
+        .from(feeTypes)
+        .where(and(eq(feeTypes.tenantId, ctx.tenantId), eq(feeTypes.isActive, true)))
+        .orderBy(feeTypes.createdAt);
 
       const publicSummary = await getTenantSummaryAndReports(ctx.tenantId);
       const noticeRows = await db
@@ -2807,11 +2820,19 @@ apiRouter.get(
         invoices: myInvoices,
         payments: myPayments,
         announcements: noticeRows,
-        paymentSettings: tenantPayRow ?? {
-          qrisImageUrl: null,
-          qrisLabel: null,
-          bankAccountInfo: null,
-        },
+        feeTypes: activeFeeTypes,
+        allowPartialPayments: Boolean(tenantPayRow?.allowPartialPayments),
+        paymentSettings: tenantPayRow
+          ? {
+              qrisImageUrl: tenantPayRow.qrisImageUrl,
+              qrisLabel: tenantPayRow.qrisLabel,
+              bankAccountInfo: tenantPayRow.bankAccountInfo,
+            }
+          : {
+              qrisImageUrl: null,
+              qrisLabel: null,
+              bankAccountInfo: null,
+            },
         aggregateFinance: {
           totalBalance: publicSummary.totalBalance,
           totalIncome: publicSummary.totalIncome,
