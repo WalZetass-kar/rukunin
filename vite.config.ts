@@ -37,12 +37,12 @@ export default defineConfig(() => {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return undefined;
-            if (id.includes('react-dom') || id.includes('react-router')) return 'vendor-react';
-            if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
-            if (id.includes('leaflet')) return 'vendor-map';
-            if (id.includes('firebase')) return 'vendor-firebase';
-            if (id.includes('motion') || id.includes('gsap') || id.includes('lenis')) return 'vendor-motion';
-            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router') || id.includes('/scheduler/')) {
+              return 'vendor-react';
+            }
+            if (id.includes('/leaflet/')) return 'vendor-map';
+            if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'vendor-firebase';
+            if (id.includes('/lucide-react/')) return 'vendor-icons';
             return undefined;
           },
         },
