@@ -140,6 +140,7 @@ export function useLandingLenis(): React.MutableRefObject<Lenis | null> {
     if (window.matchMedia('(pointer: coarse)').matches) return;
 
     let cancelled = false;
+    let started = false;
     let rafId = 0;
     let lenisInstance: Lenis | null = null;
     const prevScrollBehavior = document.documentElement.style.scrollBehavior;
@@ -154,28 +155,36 @@ export function useLandingLenis(): React.MutableRefObject<Lenis | null> {
       }
     };
 
-    void import('lenis').then(({ default: LenisCtor }) => {
-      if (cancelled) return;
-      document.documentElement.style.scrollBehavior = 'auto';
-      const lenis = new LenisCtor({
-        duration: 1.0,
-        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        smoothWheel: true,
-      });
-      lenisInstance = lenis;
-      lenisRef.current = lenis;
-
-      window.addEventListener('scroll', onNativeWindowScroll, { passive: true });
-      const loop = (time: number) => {
+    const startLenis = () => {
+      if (cancelled || started) return;
+      started = true;
+      void import('lenis').then(({ default: LenisCtor }) => {
         if (cancelled) return;
-        lenis.raf(time);
+        document.documentElement.style.scrollBehavior = 'auto';
+        const lenis = new LenisCtor({
+          duration: 1.0,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+          smoothWheel: true,
+        });
+        lenisInstance = lenis;
+        lenisRef.current = lenis;
+
+        window.addEventListener('scroll', onNativeWindowScroll, { passive: true });
+        const loop = (time: number) => {
+          if (cancelled) return;
+          lenis.raf(time);
+          rafId = window.requestAnimationFrame(loop);
+        };
         rafId = window.requestAnimationFrame(loop);
-      };
-      rafId = window.requestAnimationFrame(loop);
-    });
+      });
+    };
+
+    // Defer loading & RAF loop until the user actually scrolls with a wheel on desktop
+    window.addEventListener('wheel', startLenis, { once: true, passive: true });
 
     return () => {
       cancelled = true;
+      window.removeEventListener('wheel', startLenis);
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onNativeWindowScroll);
       if (lenisInstance) {
