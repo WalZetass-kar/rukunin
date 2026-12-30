@@ -40,8 +40,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import id.rukunin.android.core.designsystem.R
 import id.rukunin.android.core.designsystem.theme.RukuninColors
@@ -73,6 +76,7 @@ fun RukuninPrimaryButton(
     enabled: Boolean = true,
     isLoading: Boolean = false,
     containerColor: Color = RukuninColors.BrandForestGreen,
+    leadingIcon: ImageVector? = null,
 ) {
     Button(
         onClick = onClick,
@@ -80,7 +84,7 @@ fun RukuninPrimaryButton(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = RukuninColors.BrandWhite,
@@ -93,6 +97,14 @@ fun RukuninPrimaryButton(
                 color = RukuninColors.BrandWhite,
             )
             Spacer(Modifier.width(10.dp))
+        } else if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = RukuninColors.BrandWhite,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
         }
         Text(text = text, style = MaterialTheme.typography.labelLarge, color = RukuninColors.BrandWhite)
     }
@@ -104,6 +116,7 @@ fun RukuninSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    leadingIcon: ImageVector? = null,
 ) {
     OutlinedButton(
         onClick = onClick,
@@ -111,13 +124,22 @@ fun RukuninSecondaryButton(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, RukuninColors.HairlineBorder),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = RukuninColors.PureWhite,
             contentColor = RukuninColors.ForestGreen,
         ),
     ) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = RukuninColors.ForestGreen,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Text(text = text, style = MaterialTheme.typography.labelLarge, color = RukuninColors.ForestGreen)
     }
 }
@@ -129,31 +151,63 @@ fun RukuninTextField(
     label: String,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
+    required: Boolean = false,
     singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
     supportingText: String? = null,
 ) {
+    val isMarkedRequired = required || label.trimEnd().endsWith("*")
+    val cleanLabel = label.trimEnd().removeSuffix("*").trimEnd()
+    val placeholderColor = RukuninColors.CharcoalText.copy(alpha = 0.62f)
+    val errorRed = RukuninColors.EmergencyRed
+
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
-        label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it, color = RukuninColors.MutedSlate) } },
+        label = {
+            if (isMarkedRequired) {
+                Text(
+                    buildAnnotatedString {
+                        append(cleanLabel)
+                        append(" ")
+                        withStyle(SpanStyle(color = errorRed, fontWeight = FontWeight.Bold)) {
+                            append("*")
+                        }
+                    },
+                )
+            } else {
+                Text(cleanLabel)
+            }
+        },
+        placeholder = placeholder?.let {
+            {
+                Text(
+                    text = it,
+                    color = placeholderColor,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
         singleLine = singleLine,
         keyboardOptions = keyboardOptions,
         visualTransformation = visualTransformation,
+        leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = RukuninColors.CharcoalText,
             unfocusedTextColor = RukuninColors.CharcoalText,
+            focusedPlaceholderColor = placeholderColor,
+            unfocusedPlaceholderColor = placeholderColor,
             focusedLabelColor = RukuninColors.ForestGreen,
-            unfocusedLabelColor = RukuninColors.MutedSlate,
+            unfocusedLabelColor = RukuninColors.CharcoalText.copy(alpha = 0.78f),
             cursorColor = RukuninColors.ForestGreen,
             focusedBorderColor = RukuninColors.ForestGreen,
             unfocusedBorderColor = RukuninColors.HairlineBorder,

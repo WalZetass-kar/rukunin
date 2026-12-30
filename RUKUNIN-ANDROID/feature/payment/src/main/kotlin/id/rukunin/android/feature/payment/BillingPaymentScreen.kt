@@ -24,7 +24,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -159,13 +161,13 @@ fun BillingPaymentRoute(
                         Text("${selectedFee.name} • ${MoneyFormatter.formatIdr(selectedFee.amount)}", style = MaterialTheme.typography.labelLarge, color = RukuninColors.ForestGreen)
                     }
                     Spacer(Modifier.height(8.dp))
-                    RukuninTextField(value = label, onValueChange = { label = it }, label = "Label Periode")
+                    RukuninTextField(value = label, onValueChange = { label = it }, label = "Label Periode", placeholder = "Contoh: Januari 2027", required = true)
                     Spacer(Modifier.height(8.dp))
-                    RukuninTextField(value = start, onValueChange = { start = it }, label = "Mulai (YYYY-MM-DD)")
+                    RukuninTextField(value = start, onValueChange = { start = it }, label = "Mulai (YYYY-MM-DD)", placeholder = "2027-01-01", required = true)
                     Spacer(Modifier.height(8.dp))
-                    RukuninTextField(value = end, onValueChange = { end = it }, label = "Selesai (YYYY-MM-DD)")
+                    RukuninTextField(value = end, onValueChange = { end = it }, label = "Selesai (YYYY-MM-DD)", placeholder = "2027-01-31", required = true)
                     Spacer(Modifier.height(8.dp))
-                    RukuninTextField(value = due, onValueChange = { due = it }, label = "Jatuh Tempo (YYYY-MM-DD)")
+                    RukuninTextField(value = due, onValueChange = { due = it }, label = "Jatuh Tempo (YYYY-MM-DD)", placeholder = "2027-01-10", required = true)
                 }
                 RukuninPrimaryButton(
                     text = "Terbitkan Tagihan Sekarang",
@@ -430,10 +432,12 @@ fun BillingPaymentRoute(
                             value = state.referenceNumber,
                             onValueChange = viewModel::updateReference,
                             label = "Nomor Referensi / Catatan Transaksi",
+                            placeholder = "Contoh: TRX-98123 / Transfer BCA a.n. Budi",
                         )
                         Spacer(Modifier.height(8.dp))
                         RukuninSecondaryButton(
-                            text = if (state.proofDataUrl == null) "Pilih Foto Bukti Bayar (Galeri)" else "Ganti Foto Bukti (Terlampir)",
+                            text = if (state.proofDataUrl == null) "Unggah Foto Bukti Bayar (Galeri)" else "Ganti Foto Bukti (Terlampir)",
+                            leadingIcon = Icons.Rounded.CloudUpload,
                             onClick = {
                                 proofPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
@@ -445,6 +449,7 @@ fun BillingPaymentRoute(
                         Spacer(Modifier.height(12.dp))
                         RukuninPrimaryButton(
                             text = "Kirim Konfirmasi Pembayaran",
+                            leadingIcon = Icons.AutoMirrored.Rounded.Send,
                             isLoading = state.isSubmitting,
                             onClick = { viewModel.submitResidentPayment(role) },
                         )

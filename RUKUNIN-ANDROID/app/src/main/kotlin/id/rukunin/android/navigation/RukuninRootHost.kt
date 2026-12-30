@@ -1,5 +1,11 @@
 package id.rukunin.android.navigation
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,10 +15,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -49,14 +58,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.rukunin.android.BuildConfig
@@ -222,31 +236,18 @@ private fun RukuninMainShell(
         containerColor = RukuninColors.OffWhiteBg,
         bottomBar = {
             if (!(selectedTab == FigmaTab.SIAGA && isSiagaFullScreen)) {
-                NavigationBar(containerColor = RukuninColors.PureWhite) {
-                    FigmaTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = selectedTab == tab,
-                            onClick = {
-                                if (tab == FigmaTab.PROFILE && selectedTab == FigmaTab.PROFILE) {
-                                    profileSubRoute = ProfileHubRoute.MENU_HUB
-                                }
-                                if (tab != FigmaTab.SIAGA) {
-                                    isSiagaFullScreen = false
-                                }
-                                selectedTab = tab
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = RukuninColors.SecondaryGreen,
-                                selectedTextColor = RukuninColors.SecondaryGreen,
-                                indicatorColor = RukuninColors.PrimaryTint,
-                                unselectedIconColor = RukuninColors.MutedSlate,
-                                unselectedTextColor = RukuninColors.MutedSlate,
-                            ),
-                        )
-                    }
-                }
+                RukuninFloatingBottomBar(
+                    selectedTab = selectedTab,
+                    onSelectTab = { tab ->
+                        if (tab == FigmaTab.PROFILE && selectedTab == FigmaTab.PROFILE) {
+                            profileSubRoute = ProfileHubRoute.MENU_HUB
+                        }
+                        if (tab != FigmaTab.SIAGA) {
+                            isSiagaFullScreen = false
+                        }
+                        selectedTab = tab
+                    },
+                )
             }
         },
     ) { innerPadding ->
@@ -389,6 +390,103 @@ private fun RukuninMainShell(
                         },
                         onLogout = onLogout,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RukuninFloatingBottomBar(
+    selectedTab: FigmaTab,
+    onSelectTab: (FigmaTab) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = RukuninColors.PureWhite,
+            border = BorderStroke(1.dp, RukuninColors.HairlineBorder),
+            shadowElevation = 10.dp,
+            tonalElevation = 2.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FigmaTab.entries.forEach { tab ->
+                    val isSelected = selectedTab == tab
+                    val isSiaga = tab == FigmaTab.SIAGA
+                    val pillColor by animateColorAsState(
+                        targetValue = when {
+                            isSelected && isSiaga -> RukuninColors.BrandForestGreen
+                            isSelected -> RukuninColors.PrimaryTint
+                            else -> Color.Transparent
+                        },
+                        animationSpec = tween(durationMillis = 200),
+                        label = "navPill",
+                    )
+                    val contentColor by animateColorAsState(
+                        targetValue = when {
+                            isSelected && isSiaga -> RukuninColors.BrandWhite
+                            isSelected -> RukuninColors.ForestGreen
+                            else -> RukuninColors.MutedSlate
+                        },
+                        animationSpec = tween(durationMillis = 200),
+                        label = "navContent",
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(pillColor)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onSelectTab(tab) },
+                            )
+                            .padding(vertical = 7.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(if (isSelected) 22.dp else 21.dp),
+                            )
+                            if (isSiaga && !isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(6.dp)
+                                        .background(RukuninColors.EmergencyRed, CircleShape),
+                                )
+                            }
+                        }
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                letterSpacing = 0.1.sp,
+                            ),
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

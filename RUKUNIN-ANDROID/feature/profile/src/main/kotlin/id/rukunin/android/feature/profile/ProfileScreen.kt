@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.HomeWork
@@ -256,12 +260,13 @@ fun ProfileEditContent(
             Spacer(Modifier.height(6.dp))
             Text("Email akun: ${session.user.email}", style = MaterialTheme.typography.labelSmall, color = RukuninColors.MutedSlate)
             Spacer(Modifier.height(12.dp))
-            RukuninTextField(value = state.fullName, onValueChange = viewModel::updateFullName, label = "Nama Lengkap")
+            RukuninTextField(value = state.fullName, onValueChange = viewModel::updateFullName, label = "Nama Lengkap", placeholder = "Contoh: Budi Santoso", required = true)
             Spacer(Modifier.height(10.dp))
-            RukuninTextField(value = state.phone, onValueChange = viewModel::updatePhone, label = "Nomor HP / WhatsApp")
+            RukuninTextField(value = state.phone, onValueChange = viewModel::updatePhone, label = "Nomor HP / WhatsApp", placeholder = "Contoh: 0812xxxxxxxx")
             Spacer(Modifier.height(14.dp))
             RukuninPrimaryButton(
                 text = "Simpan Profil",
+                leadingIcon = Icons.Rounded.Save,
                 isLoading = state.isSaving,
                 onClick = { viewModel.saveProfile(onRefreshSession) },
             )
@@ -316,6 +321,7 @@ fun ProfileEditContent(
 
                 RukuninSecondaryButton(
                     text = if (state.isLocatingHouse) "Mengambil GPS..." else "Ambil Lokasi GPS Saat Ini",
+                    leadingIcon = Icons.Rounded.MyLocation,
                     enabled = !state.isLocatingHouse && !state.isSaving,
                     onClick = {
                         val fineGranted = ContextCompat.checkSelfPermission(
@@ -341,6 +347,7 @@ fun ProfileEditContent(
                 Spacer(Modifier.height(8.dp))
                 RukuninPrimaryButton(
                     text = "Simpan Lokasi Rumah",
+                    leadingIcon = Icons.Rounded.Save,
                     isLoading = state.isSaving,
                     onClick = { viewModel.saveHouseLocation(onRefreshSession) },
                 )
@@ -403,15 +410,17 @@ fun QrisSettingsContent(
             }
             RukuninSecondaryButton(
                 text = if (state.qrisImageUrl.isNullOrBlank()) "Upload Gambar QRIS (DANA/Bisnis)" else "Ganti Gambar QRIS",
+                leadingIcon = Icons.Rounded.CloudUpload,
                 onClick = { qrisPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )
             Spacer(Modifier.height(10.dp))
-            RukuninTextField(value = state.qrisLabel, onValueChange = viewModel::updateQrisLabel, label = "Label / Nama Merchant QRIS")
+            RukuninTextField(value = state.qrisLabel, onValueChange = viewModel::updateQrisLabel, label = "Label / Nama Merchant QRIS", placeholder = "Contoh: Kas RT 05 Taman Harmoni")
             Spacer(Modifier.height(10.dp))
-            RukuninTextField(value = state.bankAccountInfo, onValueChange = viewModel::updateBankInfo, label = "Info Rekening Bank RT", singleLine = false)
+            RukuninTextField(value = state.bankAccountInfo, onValueChange = viewModel::updateBankInfo, label = "Info Rekening Bank RT", placeholder = "Contoh: BCA 1234567890 a.n. Bendahara RT 05", singleLine = false)
             Spacer(Modifier.height(14.dp))
             RukuninPrimaryButton(
                 text = "Simpan Kanal Pembayaran RT",
+                leadingIcon = Icons.Rounded.Save,
                 isLoading = state.isSaving,
                 onClick = viewModel::savePaymentSettings,
             )

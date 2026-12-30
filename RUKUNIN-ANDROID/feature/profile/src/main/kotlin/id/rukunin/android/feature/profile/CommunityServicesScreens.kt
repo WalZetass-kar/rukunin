@@ -32,8 +32,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
@@ -43,6 +46,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.ReportProblem
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -174,20 +178,21 @@ fun LettersScreenContent(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = applicantName, onValueChange = { applicantName = it }, label = "Nama Pemohon")
+                RukuninTextField(value = applicantName, onValueChange = { applicantName = it }, label = "Nama Pemohon", placeholder = "Contoh: Budi Santoso", required = true)
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = applicantNik, onValueChange = { applicantNik = it }, label = "NIK (Opsional, 16 digit)")
+                RukuninTextField(value = applicantNik, onValueChange = { applicantNik = it }, label = "NIK (Opsional, 16 digit)", placeholder = "Contoh: 1471012304850001")
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = houseCode, onValueChange = { houseCode = it }, label = "Blok / No. Rumah")
+                RukuninTextField(value = houseCode, onValueChange = { houseCode = it }, label = "Blok / No. Rumah", placeholder = "Contoh: Blok A-05")
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = purpose, onValueChange = { purpose = it }, label = "Keperluan Surat (Wajib)", singleLine = false)
+                RukuninTextField(value = purpose, onValueChange = { purpose = it }, label = "Keperluan Surat", placeholder = "Contoh: Pengurusan KTP elektronik & pendaftaran sekolah", required = true, singleLine = false)
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = notes, onValueChange = { notes = it }, label = "Catatan Tambahan (Opsional)", singleLine = false)
+                RukuninTextField(value = notes, onValueChange = { notes = it }, label = "Catatan Tambahan (Opsional)", placeholder = "Contoh: Dibutuhkan sebelum Jumat pagi", singleLine = false)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RukuninSecondaryButton(text = "Batal", modifier = Modifier.weight(1f), onClick = { showCreate = false })
                 RukuninPrimaryButton(
                     text = "Kirim Pengajuan",
+                    leadingIcon = Icons.AutoMirrored.Rounded.Send,
                     modifier = Modifier.weight(1f),
                     isLoading = state.isBusy,
                     enabled = applicantName.isNotBlank() && purpose.trim().length >= 4,
@@ -212,6 +217,7 @@ fun LettersScreenContent(
         StatusBannerPair(state.errorMessage, state.successMessage)
         RukuninPrimaryButton(
             text = "Ajukan Surat Pengantar Baru",
+            leadingIcon = Icons.Rounded.Add,
             onClick = { showCreate = true },
         )
 
@@ -393,14 +399,15 @@ fun ResidentReportsScreenContent(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = title, onValueChange = { title = it }, label = "Judul Laporan")
+                RukuninTextField(value = title, onValueChange = { title = it }, label = "Judul Laporan", placeholder = "Contoh: Lampu jalan Gang Melati mati", required = true)
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = description, onValueChange = { description = it }, label = "Uraian Keluhan / Kejadian", singleLine = false)
+                RukuninTextField(value = description, onValueChange = { description = it }, label = "Uraian Keluhan / Kejadian", placeholder = "Contoh: Sudah 2 malam padam, kondisi gelap saat warga melintas", required = true, singleLine = false)
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = locationNote, onValueChange = { locationNote = it }, label = "Lokasi (Contoh: Gang Melati dekat Pos)")
+                RukuninTextField(value = locationNote, onValueChange = { locationNote = it }, label = "Lokasi Kejadian", placeholder = "Contoh: Gang Melati dekat Pos Kamling")
                 Spacer(Modifier.height(10.dp))
                 RukuninSecondaryButton(
-                    text = if (attachedPhoto == null) "Lampirkan Foto Kondisi (Opsional)" else "Ganti Foto Kondisi (Terlampir)",
+                    text = if (attachedPhoto == null) "Unggah Foto Kondisi (Opsional)" else "Ganti Foto Kondisi (Terlampir)",
+                    leadingIcon = Icons.Rounded.CloudUpload,
                     onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 )
                 if (attachedPhoto != null) {
@@ -412,6 +419,7 @@ fun ResidentReportsScreenContent(
                 RukuninSecondaryButton(text = "Batal", modifier = Modifier.weight(1f), onClick = { showCreate = false })
                 RukuninPrimaryButton(
                     text = "Kirim Laporan",
+                    leadingIcon = Icons.AutoMirrored.Rounded.Send,
                     modifier = Modifier.weight(1f),
                     isLoading = state.isBusy,
                     enabled = title.trim().length >= 3 && description.trim().length >= 5,
@@ -435,7 +443,7 @@ fun ResidentReportsScreenContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StatusBannerPair(state.errorMessage, state.successMessage)
-        RukuninPrimaryButton(text = "Buat Laporan / Pengaduan Baru", onClick = { showCreate = true })
+        RukuninPrimaryButton(text = "Buat Laporan / Pengaduan Baru", leadingIcon = Icons.Rounded.Add, onClick = { showCreate = true })
 
         if (state.isLoading) {
             RukuninListSkeleton(cardCount = 3)
@@ -572,23 +580,24 @@ fun GuestBookScreenContent(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = guestName, onValueChange = { guestName = it }, label = "Nama Tamu (Wajib)")
+                RukuninTextField(value = guestName, onValueChange = { guestName = it }, label = "Nama Tamu", placeholder = "Contoh: Andi Wijaya", required = true)
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = houseCode, onValueChange = { houseCode = it }, label = "Rumah Tujuan (Blok / No)")
+                RukuninTextField(value = houseCode, onValueChange = { houseCode = it }, label = "Rumah Tujuan (Blok / No)", placeholder = "Contoh: Blok B-12")
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = purpose, onValueChange = { purpose = it }, label = "Keperluan / Hubungan", singleLine = false)
+                RukuninTextField(value = purpose, onValueChange = { purpose = it }, label = "Keperluan / Hubungan", placeholder = "Contoh: Kerabat menginap 2 malam", required = true, singleLine = false)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RukuninTextField(value = guestCount, onValueChange = { guestCount = it.filter(Char::isDigit) }, label = "Jumlah Orang", modifier = Modifier.weight(1f))
-                    RukuninTextField(value = plate, onValueChange = { plate = it }, label = "Plat Kendaraan", modifier = Modifier.weight(1f))
+                    RukuninTextField(value = guestCount, onValueChange = { guestCount = it.filter(Char::isDigit) }, label = "Jumlah Orang", placeholder = "1", modifier = Modifier.weight(1f))
+                    RukuninTextField(value = plate, onValueChange = { plate = it }, label = "Plat Kendaraan", placeholder = "BM 1234 AB", modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = guestPhone, onValueChange = { guestPhone = it }, label = "No. HP Tamu (Opsional)")
+                RukuninTextField(value = guestPhone, onValueChange = { guestPhone = it }, label = "No. HP Tamu (Opsional)", placeholder = "0812xxxxxxxx")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RukuninSecondaryButton(text = "Batal", modifier = Modifier.weight(1f), onClick = { showCreate = false })
                 RukuninPrimaryButton(
                     text = "Simpan Laporan Tamu",
+                    leadingIcon = Icons.Rounded.Save,
                     modifier = Modifier.weight(1f),
                     isLoading = state.isBusy,
                     enabled = guestName.trim().length >= 2 && purpose.trim().length >= 3,
@@ -618,7 +627,7 @@ fun GuestBookScreenContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StatusBannerPair(state.errorMessage, state.successMessage)
-        RukuninPrimaryButton(text = "Catat Tamu Menginap / Berkunjung", onClick = { showCreate = true })
+        RukuninPrimaryButton(text = "Catat Tamu Menginap / Berkunjung", leadingIcon = Icons.Rounded.PersonAdd, onClick = { showCreate = true })
 
         if (state.isLoading) {
             RukuninListSkeleton(cardCount = 3)
@@ -695,20 +704,21 @@ fun PollsScreenContent(
             RukuninCard {
                 Text("Buat Musyawarah / Voting RT", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
-                RukuninTextField(value = title, onValueChange = { title = it }, label = "Topik Voting")
+                RukuninTextField(value = title, onValueChange = { title = it }, label = "Topik Voting", placeholder = "Contoh: Jadwal Kerja Bakti Minggu Depan", required = true)
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = desc, onValueChange = { desc = it }, label = "Penjelasan Singkat", singleLine = false)
+                RukuninTextField(value = desc, onValueChange = { desc = it }, label = "Penjelasan Singkat", placeholder = "Contoh: Pilih hari paling cocok untuk gotong royong RT", singleLine = false)
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = opt1, onValueChange = { opt1 = it }, label = "Pilihan 1")
+                RukuninTextField(value = opt1, onValueChange = { opt1 = it }, label = "Pilihan 1", placeholder = "Contoh: Setuju", required = true)
                 Spacer(Modifier.height(6.dp))
-                RukuninTextField(value = opt2, onValueChange = { opt2 = it }, label = "Pilihan 2")
+                RukuninTextField(value = opt2, onValueChange = { opt2 = it }, label = "Pilihan 2", placeholder = "Contoh: Tidak Setuju", required = true)
                 Spacer(Modifier.height(6.dp))
-                RukuninTextField(value = opt3, onValueChange = { opt3 = it }, label = "Pilihan 3 (Opsional)")
+                RukuninTextField(value = opt3, onValueChange = { opt3 = it }, label = "Pilihan 3 (Opsional)", placeholder = "Contoh: Jadwal Ulang")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RukuninSecondaryButton(text = "Batal", modifier = Modifier.weight(1f), onClick = { showCreate = false })
                 RukuninPrimaryButton(
                     text = "Buka Voting",
+                    leadingIcon = Icons.Rounded.HowToVote,
                     modifier = Modifier.weight(1f),
                     isLoading = state.isBusy,
                     enabled = title.trim().length >= 4 && listOf(opt1, opt2, opt3).count { it.isNotBlank() } >= 2,
@@ -734,7 +744,7 @@ fun PollsScreenContent(
     ) {
         StatusBannerPair(state.errorMessage, state.successMessage)
         if (canCreate) {
-            RukuninPrimaryButton(text = "Buat Voting / Musyawarah Baru", onClick = { showCreate = true })
+            RukuninPrimaryButton(text = "Buat Voting / Musyawarah Baru", leadingIcon = Icons.Rounded.Add, onClick = { showCreate = true })
         }
 
         if (state.isLoading) {
@@ -850,16 +860,17 @@ fun InventoryScreenContent(
             RukuninCard {
                 Text("Tambah Barang Inventaris RT", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
-                RukuninTextField(value = name, onValueChange = { name = it }, label = "Nama Barang (Contoh: Tenda Hajatan)")
+                RukuninTextField(value = name, onValueChange = { name = it }, label = "Nama Barang", placeholder = "Contoh: Tenda Hajatan 4x6m", required = true)
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = qty, onValueChange = { qty = it.filter(Char::isDigit) }, label = "Jumlah Unit")
+                RukuninTextField(value = qty, onValueChange = { qty = it.filter(Char::isDigit) }, label = "Jumlah Unit", placeholder = "Contoh: 2", required = true)
                 Spacer(Modifier.height(8.dp))
-                RukuninTextField(value = storage, onValueChange = { storage = it }, label = "Lokasi Penyimpanan")
+                RukuninTextField(value = storage, onValueChange = { storage = it }, label = "Lokasi Penyimpanan", placeholder = "Contoh: Gudang Balai RT")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RukuninSecondaryButton(text = "Batal", modifier = Modifier.weight(1f), onClick = { showAddAsset = false })
                 RukuninPrimaryButton(
                     text = "Simpan Aset",
+                    leadingIcon = Icons.Rounded.Save,
                     modifier = Modifier.weight(1f),
                     isLoading = state.isBusy,
                     enabled = name.trim().length >= 2,
@@ -889,7 +900,7 @@ fun InventoryScreenContent(
         }
 
         if (isManagement && subTab == 0) {
-            RukuninPrimaryButton(text = "Tambah Barang Inventaris RT", onClick = { showAddAsset = true })
+            RukuninPrimaryButton(text = "Tambah Barang Inventaris RT", leadingIcon = Icons.Rounded.Add, onClick = { showAddAsset = true })
         }
 
         if (state.isLoading) {
@@ -970,9 +981,9 @@ fun InventoryScreenContent(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Tersedia ${asset.availableQty} dari ${asset.totalQty} unit.", style = MaterialTheme.typography.labelSmall, color = RukuninColors.SecondaryGreen)
-                    RukuninTextField(value = qty, onValueChange = { qty = it.filter(Char::isDigit) }, label = "Jumlah Unit")
-                    RukuninTextField(value = purpose, onValueChange = { purpose = it }, label = "Keperluan Peminjaman")
-                    RukuninTextField(value = neededDate, onValueChange = { neededDate = it }, label = "Tanggal Pakai (YYYY-MM-DD)")
+                    RukuninTextField(value = qty, onValueChange = { qty = it.filter(Char::isDigit) }, label = "Jumlah Unit", placeholder = "1", required = true)
+                    RukuninTextField(value = purpose, onValueChange = { purpose = it }, label = "Keperluan Peminjaman", placeholder = "Contoh: Acara syukuran keluarga", required = true)
+                    RukuninTextField(value = neededDate, onValueChange = { neededDate = it }, label = "Tanggal Pakai (YYYY-MM-DD)", placeholder = "2026-12-30", required = true)
                 }
             },
             confirmButton = {
@@ -1146,6 +1157,7 @@ fun DigitalSignatureScreenContent(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RukuninSecondaryButton(
                     text = "Bersihkan",
+                    leadingIcon = Icons.Rounded.CleaningServices,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         strokes.clear()
@@ -1154,6 +1166,7 @@ fun DigitalSignatureScreenContent(
                 )
                 RukuninPrimaryButton(
                     text = "Simpan TTD",
+                    leadingIcon = Icons.Rounded.Save,
                     modifier = Modifier.weight(1f),
                     isLoading = state.isBusy,
                     enabled = strokes.isNotEmpty(),
@@ -1166,6 +1179,7 @@ fun DigitalSignatureScreenContent(
             Spacer(Modifier.height(8.dp))
             RukuninSecondaryButton(
                 text = "Atau Unggah Foto Tanda Tangan dari Galeri",
+                leadingIcon = Icons.Rounded.CloudUpload,
                 onClick = { sigPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )
         }
@@ -1253,6 +1267,7 @@ fun RtLogoSettingsScreenContent(
             }
             RukuninPrimaryButton(
                 text = if (logoUrl.isNullOrBlank()) "Unggah Logo RT dari Galeri" else "Ganti Logo RT",
+                leadingIcon = Icons.Rounded.CloudUpload,
                 isLoading = state.isBusy,
                 onClick = { logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )

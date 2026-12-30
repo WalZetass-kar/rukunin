@@ -18,7 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
@@ -159,6 +161,7 @@ fun AuthScreen(
                             onValueChange = { onAction(AuthUiAction.UpdateFullName(it)) },
                             label = "Nama Lengkap",
                             placeholder = "Contoh: Budi Santoso",
+                            required = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         )
                         Spacer(Modifier.height(12.dp))
@@ -179,7 +182,8 @@ fun AuthScreen(
                         value = state.email,
                         onValueChange = { onAction(AuthUiAction.UpdateEmail(it)) },
                         label = "Alamat Email",
-                        placeholder = "nama@email.com",
+                        placeholder = "Contoh: nama@email.com",
+                        required = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
                             imeAction = ImeAction.Next,
@@ -193,6 +197,7 @@ fun AuthScreen(
                         onValueChange = { onAction(AuthUiAction.UpdatePassword(it)) },
                         label = "Kata Sandi",
                         placeholder = "Minimal 6 karakter",
+                        required = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done,
@@ -263,6 +268,7 @@ fun AuthScreen(
 
                     RukuninPrimaryButton(
                         text = if (state.mode == AuthMode.LOGIN) "Masuk Aplikasi" else "Buat Akun Sekarang",
+                        leadingIcon = if (state.mode == AuthMode.LOGIN) Icons.AutoMirrored.Rounded.Login else Icons.Rounded.PersonAdd,
                         isLoading = state.isLoading,
                         modifier = Modifier.heightIn(min = 52.dp),
                         onClick = { onAction(AuthUiAction.Submit) },

@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -159,17 +160,17 @@ fun NewsRoute(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 RukuninCard {
-                    RukuninTextField(value = title, onValueChange = { title = it }, label = "Judul Berita *")
+                    RukuninTextField(value = title, onValueChange = { title = it }, label = "Judul Berita", placeholder = "Contoh: Kerja Bakti Pembersihan Saluran Air", required = true)
                     Spacer(Modifier.height(8.dp))
-                    RukuninTextField(value = category, onValueChange = { category = it }, label = "Kategori")
+                    RukuninTextField(value = category, onValueChange = { category = it }, label = "Kategori", placeholder = "Contoh: Kegiatan Warga")
                     Spacer(Modifier.height(8.dp))
-                    RukuninTextField(value = eventDate, onValueChange = { eventDate = it }, label = "Tanggal / Waktu Kegiatan")
+                    RukuninTextField(value = eventDate, onValueChange = { eventDate = it }, label = "Tanggal / Waktu Kegiatan", placeholder = "Contoh: Minggu, 5 Jan 2027 · 07.30 WIB")
                     Spacer(Modifier.height(8.dp))
-                    RukuninTextField(value = location, onValueChange = { location = it }, label = "Lokasi")
+                    RukuninTextField(value = location, onValueChange = { location = it }, label = "Lokasi", placeholder = "Contoh: Lapangan Blok B")
                     Spacer(Modifier.height(8.dp))
-                    RukuninTextField(value = summary, onValueChange = { summary = it }, label = "Ringkasan Singkat *", singleLine = false)
+                    RukuninTextField(value = summary, onValueChange = { summary = it }, label = "Ringkasan Singkat", placeholder = "Contoh: Warga bersama pengurus membersihkan drainase dan taman.", required = true, singleLine = false)
                     Spacer(Modifier.height(8.dp))
-                    RukuninTextField(value = content, onValueChange = { content = it }, label = "Isi Berita Lengkap *", singleLine = false)
+                    RukuninTextField(value = content, onValueChange = { content = it }, label = "Isi Berita Lengkap", placeholder = "Tulis detail kegiatan warga di sini...", required = true, singleLine = false)
                 }
 
                 RukuninCard {
@@ -183,7 +184,7 @@ fun NewsRoute(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Unggah Foto (${photos.size}/6)")
                     }
