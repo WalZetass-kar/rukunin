@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   CheckCircle2,
   Clock,
@@ -169,8 +168,8 @@ const PhoneMockupFrame: React.FC<PhoneMockupFrameProps> = ({
           <img
             src={screen.imageUrl}
             alt={`Tampilan aplikasi Android RuangRT — ${screen.label}`}
-            width={540}
-            height={1209}
+            width={360}
+            height={806}
             loading="lazy"
             decoding="async"
             className="h-full w-full object-cover object-top select-none"
@@ -292,7 +291,14 @@ export const AndroidAppSection: React.FC<{ app: PublicAndroidAppInfo | null }> =
               {app?.hasApk && qrValue && (
                 <div className="rounded-2xl border border-white/15 bg-white/10 p-3 flex flex-col sm:flex-row items-start sm:items-center gap-3 backdrop-blur-xs">
                   <div className="rounded-xl bg-white p-1.5 shrink-0">
-                    <QRCodeSVG value={qrValue} size={64} bgColor="#FFFFFF" fgColor="#173C35" level="M" />
+                    <QRCodeSVG
+                      value={qrValue}
+                      size={64}
+                      bgColor="#FFFFFF"
+                      fgColor="#173C35"
+                      level="M"
+                      title="Kode QR unduh aplikasi Android RuangRT"
+                    />
                   </div>
                   <div className="min-w-0">
                     <p className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
@@ -549,47 +555,30 @@ export const AndroidInstallPopup: React.FC<{ app: PublicAndroidAppInfo | null }>
     </div>
   );
 
-  return (
-    <AnimatePresence>
-      {visible &&
-        (app.popup.position === 'modal' ? (
-          <motion.div
-            key="android-popup-modal"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={handleDismiss}
-            className="fixed inset-0 z-50 bg-[#0F2520]/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-label={app.popup.title}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md max-h-[90dvh] overflow-y-auto"
-            >
-              {cardBody}
-            </motion.div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="android-popup-floating"
-            initial={{ opacity: 0, y: 20, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.97 }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed z-40 bottom-3 inset-x-3 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[370px] max-w-[calc(100vw-1.5rem)] max-h-[85dvh] overflow-y-auto"
-            role="region"
-            aria-label={app.popup.title}
-          >
-            {cardBody}
-          </motion.div>
-        ))}
-    </AnimatePresence>
+  if (!visible) return null;
+
+  return app.popup.position === 'modal' ? (
+    <div
+      onClick={handleDismiss}
+      className="fixed inset-0 z-50 bg-[#0F2520]/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 rukunin-page-enter"
+      role="dialog"
+      aria-modal="true"
+      aria-label={app.popup.title}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md max-h-[90dvh] overflow-y-auto"
+      >
+        {cardBody}
+      </div>
+    </div>
+  ) : (
+    <div
+      className="fixed z-40 bottom-3 inset-x-3 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[370px] max-w-[calc(100vw-1.5rem)] max-h-[85dvh] overflow-y-auto rukunin-page-enter"
+      role="region"
+      aria-label={app.popup.title}
+    >
+      {cardBody}
+    </div>
   );
 };

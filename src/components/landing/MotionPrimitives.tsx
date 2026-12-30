@@ -1,5 +1,4 @@
-import React, { useEffect, useRef } from 'react';
-import { motion } from 'motion/react';
+import React, { useEffect, useRef, useState } from 'react';
 import type Lenis from 'lenis';
 
 interface WordRevealTitleProps {
@@ -11,8 +10,7 @@ interface WordRevealTitleProps {
 }
 
 /**
- * Splits a heading into words and smoothly reveals them in view without
- * pulling heavy GSAP/ScrollTrigger bundles into the initial mobile payload.
+ * Lightweight, zero-dependency heading reveal using IntersectionObserver + CSS transitions.
  */
 export const WordRevealTitle: React.FC<WordRevealTitleProps> = ({
   as = 'h2',
@@ -22,26 +20,46 @@ export const WordRevealTitle: React.FC<WordRevealTitleProps> = ({
   immediate = false,
 }) => {
   const Tag = as;
+  const ref = useRef<HTMLHeadingElement>(null);
+  const [shown, setShown] = useState(immediate);
 
-  if (immediate) {
-    return (
-      <Tag id={id} className={className}>
-        {text}
-      </Tag>
+  useEffect(() => {
+    if (immediate || shown) return;
+    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+      setShown(true);
+      return;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(true);
+      return;
+    }
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShown(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '0px 0px -4% 0px', threshold: 0.05 },
     );
-  }
+    io.observe(el);
+    return () => io.disconnect();
+  }, [immediate, shown]);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+    <Tag
+      ref={ref}
+      id={id}
+      className={`${className} ${
+        immediate
+          ? ''
+          : `transition-all duration-400 ease-out ${shown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2.5'}`
+      }`}
     >
-      <Tag id={id} className={className}>
-        {text}
-      </Tag>
-    </motion.div>
+      {text}
+    </Tag>
   );
 };
 
@@ -54,10 +72,8 @@ interface MotionCardProps {
   as?: 'div' | 'article';
 }
 
-const CARD_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
-
 /**
- * Reusable Motion wrapper for smooth card entrance and tactile civic hover lift.
+ * Lightweight CSS-driven card reveal & hover lift without heavy JS animation runtimes.
  */
 export const MotionCard: React.FC<MotionCardProps> = ({
   children,
@@ -67,27 +83,44 @@ export const MotionCard: React.FC<MotionCardProps> = ({
   immediate = false,
   as = 'div',
 }) => {
-  const Component = as === 'article' ? motion.article : motion.div;
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(immediate);
+
+  useEffect(() => {
+    if (immediate || shown) return;
+    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+      setShown(true);
+      return;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(true);
+      return;
+    }
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShown(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '0px 0px -4% 0px', threshold: 0.05 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [immediate, shown]);
+
+  const Component = as;
+  const hoverClass = hoverLift ? 'md:hover:-translate-y-0.5' : '';
 
   return (
     <Component
-      initial={{ opacity: 0, y: 18 }}
-      {...(immediate
-        ? { animate: { opacity: 1, y: 0 } }
-        : {
-            whileInView: { opacity: 1, y: 0 },
-            viewport: { once: true, amount: 0.05 },
-          })}
-      transition={{ duration: 0.42, delay, ease: CARD_EASE }}
-      whileHover={
-        hoverLift
-          ? {
-              y: -3,
-              transition: { duration: 0.18, ease: 'easeOut' },
-            }
-          : undefined
-      }
-      className={className}
+      ref={ref as React.RefObject<HTMLDivElement>}
+      style={delay > 0 ? { transitionDelay: `${Math.min(delay, 0.35)}s` } : undefined}
+      className={`transition-all duration-350 ease-out ${hoverClass} ${
+        shown ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+      } ${className}`}
     >
       {children}
     </Component>
@@ -95,8 +128,8 @@ export const MotionCard: React.FC<MotionCardProps> = ({
 };
 
 /**
- * Mounts Lenis smooth scrolling synchronized with GSAP ScrollTrigger on the landing page,
- * and cleans up cleanly when transitioning into the authenticated workspace.
+ * Lazily mounts Lenis smooth scrolling on desktop pointer devices only,
+ * keeping mobile touch scrolling 100% native and blocking-free.
  */
 export function useLandingLenis(): React.MutableRefObject<Lenis | null> {
   const lenisRef = useRef<Lenis | null>(null);
@@ -104,7 +137,6 @@ export function useLandingLenis(): React.MutableRefObject<Lenis | null> {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // Preserve native hardware momentum scrolling on touch/mobile devices for optimal mobile performance
     if (window.matchMedia('(pointer: coarse)').matches) return;
 
     let cancelled = false;

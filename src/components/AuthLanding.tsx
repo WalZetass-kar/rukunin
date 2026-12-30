@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Menu, ShieldCheck, User, X } from 'lucide-react';
-import { MotionConfig, motion } from 'motion/react';
 import { loginLocalDemo, registerWithEmail, signInWithEmail } from '../lib/firebase.ts';
 import { HeroLandingBotanical } from './BotanicalOrnaments.tsx';
 import { RukuninLogo } from './RukuninLogo.tsx';
@@ -122,7 +121,6 @@ export const AuthLanding: React.FC<{
   };
 
   return (
-    <MotionConfig reducedMotion="user">
       <div
         onClick={handleRootAnchorClick}
         className="min-h-[100svh] w-full overflow-x-clip bg-[#F5F7F4] text-[#202925] flex flex-col"
@@ -166,7 +164,7 @@ export const AuthLanding: React.FC<{
             <button
               type="button"
               aria-expanded={mobileNavOpen}
-              aria-controls="mobile-landing-nav"
+              aria-controls={mobileNavOpen ? 'mobile-landing-nav' : undefined}
               aria-label={mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
               onClick={() => setMobileNavOpen((prev) => !prev)}
               className="md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg bg-white text-[#173C35] hover:bg-[#EAEFEA]"
@@ -245,14 +243,9 @@ export const AuthLanding: React.FC<{
               className="text-[clamp(1.9rem,4.6vw,3.6rem)] font-bold tracking-[-0.025em] text-white leading-[1.12] max-w-3xl"
             />
 
-            <motion.p
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.48, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="text-sm sm:text-lg text-white/90 max-w-[56ch] leading-relaxed"
-            >
+            <p className="text-sm sm:text-lg text-white/90 max-w-[56ch] leading-relaxed">
               Catat iuran dan buku kas RT secara terbuka, petakan rumah warga, atur jadwal ronda, hingga koordinasi darurat lewat Walkie-Talkie &amp; SOS dalam satu aplikasi.
-            </motion.p>
+            </p>
 
             {initialInviteCode && (
               <div className="rounded-xl bg-white/95 px-4 py-3 text-sm text-[#173C35] shadow-sm">
@@ -465,6 +458,5 @@ export const AuthLanding: React.FC<{
       {/* Customizable Android Install Promo Popup (configured by Super Admin) */}
       <AndroidInstallPopup app={androidApp} />
       </div>
-    </MotionConfig>
   );
 };

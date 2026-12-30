@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ChevronDown, ShieldCheck } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import { RukuninLogo } from '../RukuninLogo.tsx';
 import { MotionCard, WordRevealTitle } from './MotionPrimitives.tsx';
 
@@ -274,24 +273,17 @@ export const TrustAndFaqSections: React.FC<FooterActionsProps> = ({
                       />
                     </button>
                   </h3>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        id={panelId}
-                        role="region"
-                        aria-labelledby={btnId}
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.22, ease: 'easeOut' }}
-                        className="overflow-hidden"
-                      >
-                        <div className="pb-6 pr-8 text-base text-[#202925] max-w-[62ch] leading-relaxed">
-                          {item.answer}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  <div
+                    id={panelId}
+                    role="region"
+                    aria-labelledby={btnId}
+                    hidden={!isOpen}
+                    className="overflow-hidden"
+                  >
+                    <div className="pb-6 pr-8 text-base text-[#202925] max-w-[62ch] leading-relaxed">
+                      {item.answer}
+                    </div>
+                  </div>
                 </div>
               </div>
             );
@@ -337,26 +329,23 @@ export const TrustAndFaqSections: React.FC<FooterActionsProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-white/90">
-            <nav aria-label="Navigasi footer" className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              <a href="#showcase" className="hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
-                Pratinjau Produk
+            <nav aria-label="Navigasi footer" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <a href="#kabar" className="py-1.5 hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
+                Kabar Warga
               </a>
-              <a href="#fitur" className="hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
-                Fitur
+              <a href="#aplikasi" className="py-1.5 hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
+                Aplikasi Android
               </a>
-              <a href="#cara-kerja" className="hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
-                Cara Kerja
-              </a>
-              <a href="#siaga" className="hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
+              <a href="#siaga" className="py-1.5 hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
                 RuangRT Siaga
               </a>
-              <a href="#transparansi" className="hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
+              <a href="#transparansi" className="py-1.5 hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
                 Transparansi
               </a>
-              <a href="#keamanan" className="hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
+              <a href="#keamanan" className="py-1.5 hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
                 Keamanan
               </a>
-              <a href="#faq" className="hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
+              <a href="#faq" className="py-1.5 hover:text-white hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded">
                 FAQ
               </a>
             </nav>

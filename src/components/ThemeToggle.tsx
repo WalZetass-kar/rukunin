@@ -26,8 +26,8 @@ export const ThemeToggle: React.FC<{
 
   const variantClass =
     variant === 'sidebar'
-      ? 'rukunin-sidebar-icon-btn p-2 rounded-xl border border-[#CBE0D5] bg-white/75 text-[#284C42] hover:bg-white transition-colors'
-      : 'rukunin-theme-toggle-btn p-2 rounded-xl border border-[#DCE6E1] bg-[#FCFDFC] text-[#284C42] hover:bg-[#EFF5F2] transition-colors';
+      ? 'rukunin-sidebar-icon-btn min-h-[40px] min-w-[40px] inline-flex items-center justify-center p-2 rounded-xl border border-[#CBE0D5] bg-white/75 text-[#284C42] hover:bg-white transition-colors'
+      : 'rukunin-theme-toggle-btn min-h-[40px] min-w-[40px] inline-flex items-center justify-center p-2 rounded-xl border border-[#DCE6E1] bg-[#FCFDFC] text-[#284C42] hover:bg-[#EFF5F2] transition-colors';
 
   return (
     <button
