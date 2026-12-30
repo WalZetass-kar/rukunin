@@ -1,7 +1,11 @@
 package id.rukunin.android.feature.payment
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,8 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -83,6 +89,7 @@ fun BillingPaymentRoute(
     var editInvoiceTarget by remember { mutableStateOf<Invoice?>(null) }
     var cancelInvoiceTarget by remember { mutableStateOf<Invoice?>(null) }
     var deleteInvoiceTarget by remember { mutableStateOf<Invoice?>(null) }
+    var showTariffDialog by remember { mutableStateOf(false) }
 
     val proofPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -216,10 +223,24 @@ fun BillingPaymentRoute(
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (canGenerateInvoices) 92.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (role == UserRole.RESIDENT) "Tagihan & Pembayaran Iuran" else "Tagihan & Verifikasi Bayar",
-                style = MaterialTheme.typography.headlineSmall,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (role == UserRole.RESIDENT) "Tagihan & Pembayaran Iuran" else "Tagihan & Verifikasi Bayar",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                if (role == UserRole.RESIDENT && state.feeTypes.isNotEmpty()) {
+                    OutlinedButton(onClick = { showTariffDialog = true }) {
+                        Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text("Tarif Iuran RT")
+                    }
+                }
+            }
 
             state.errorMessage?.let {
                 RukuninCard(borderColor = RukuninColors.EmergencyRed, containerColor = RukuninColors.EmergencyTint) {
@@ -237,6 +258,47 @@ fun BillingPaymentRoute(
             } else if (role == UserRole.RESIDENT) {
                 val openInvoices = state.invoices.filter {
                     it.status != InvoiceStatus.PAID && it.status != InvoiceStatus.CANCELLED
+                }
+
+                if (state.feeTypes.isNotEmpty()) {
+                    val monthlyTotalSen = state.feeTypes.sumOf { MoneyFormatter.toSen(it.amount) }
+                    RukuninCard(containerColor = RukuninColors.PrimaryTint, borderColor = RukuninColors.SecondaryGreen) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Ketentuan Tarif Iuran Resmi RT",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = RukuninColors.ForestGreen,
+                            )
+                            TextButton(onClick = { showTariffDialog = true }) {
+                                Text("Rincian")
+                            }
+                        }
+                        state.feeTypes.forEach { fee ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("${fee.name} (tgl ${fee.dueDay})", style = MaterialTheme.typography.bodySmall, color = RukuninColors.CharcoalText)
+                                Text(MoneyFormatter.formatIdr(fee.amount), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = RukuninColors.ForestGreen)
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Total Iuran Bulanan / Rumah", style = MaterialTheme.typography.labelLarge, color = RukuninColors.ForestGreen)
+                            Text(
+                                MoneyFormatter.formatIdr(MoneyFormatter.fromSenToDecimalString(monthlyTotalSen)),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = RukuninColors.ForestGreen,
+                            )
+                        }
+                    }
                 }
 
                 if (!state.paymentSettings.qrisImageUrl.isNullOrBlank() || !state.paymentSettings.bankAccountInfo.isNullOrBlank()) {
@@ -303,13 +365,46 @@ fun BillingPaymentRoute(
                         val selectedTotalSen = openInvoices
                             .filter { it.id in state.selectedInvoiceIds }
                             .sumOf { maxOf(0L, MoneyFormatter.toSen(it.amount) - MoneyFormatter.toSen(it.paidAmount)) }
+                        val selectedTotalFormatted = MoneyFormatter.formatIdr(MoneyFormatter.fromSenToDecimalString(selectedTotalSen))
+                        val selectedTotalRawRupiah = (selectedTotalSen / 100L).toString()
 
                         Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Total Dipilih: ${MoneyFormatter.formatIdr(MoneyFormatter.fromSenToDecimalString(selectedTotalSen))}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = RukuninColors.ForestGreen,
-                        )
+                        RukuninCard(containerColor = RukuninColors.PrimaryTint, borderColor = RukuninColors.SecondaryGreen) {
+                            Text(
+                                text = "NOMINAL IURAN RESMI DITETAPKAN RT",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = RukuninColors.ForestGreen,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = selectedTotalFormatted,
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = RukuninColors.ForestGreen,
+                                )
+                                OutlinedButton(
+                                    enabled = selectedTotalSen > 0,
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("Nominal Iuran RT", selectedTotalRawRupiah))
+                                        Toast.makeText(context, "Nominal $selectedTotalFormatted disalin", Toast.LENGTH_SHORT).show()
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.size(4.dp))
+                                    Text("Salin Nominal")
+                                }
+                            }
+                            Text(
+                                text = "Nominal otomatis dikunci sesuai tagihan resmi RT agar tidak salah transfer.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = RukuninColors.MutedSlate,
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
 
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -554,6 +649,57 @@ fun BillingPaymentRoute(
                 ) { Text("Hapus", color = RukuninColors.EmergencyRed) }
             },
             dismissButton = { TextButton(onClick = { deleteInvoiceTarget = null }) { Text("Batal") } },
+        )
+    }
+
+    if (showTariffDialog) {
+        val monthlyTotalSen = state.feeTypes.sumOf { MoneyFormatter.toSen(it.amount) }
+        AlertDialog(
+            onDismissRequest = { showTariffDialog = false },
+            containerColor = RukuninColors.PureWhite,
+            title = { Text("Tarif Iuran Resmi RT", color = RukuninColors.ForestGreen, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Nominal di bawah ditetapkan resmi oleh pengurus RT sehingga warga tidak perlu menanyakan besaran iuran.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = RukuninColors.MutedSlate,
+                    )
+                    state.feeTypes.forEach { fee ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(fee.name, style = MaterialTheme.typography.labelLarge, color = RukuninColors.CharcoalText)
+                                Text("Jatuh tempo tgl ${fee.dueDay} tiap bulan", style = MaterialTheme.typography.labelSmall, color = RukuninColors.MutedSlate)
+                            }
+                            Text(
+                                MoneyFormatter.formatIdr(fee.amount),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = RukuninColors.ForestGreen,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    RukuninCard(containerColor = RukuninColors.PrimaryTint, borderColor = RukuninColors.SecondaryGreen) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Total Bulanan / Rumah", style = MaterialTheme.typography.labelLarge, color = RukuninColors.ForestGreen)
+                            Text(
+                                MoneyFormatter.formatIdr(MoneyFormatter.fromSenToDecimalString(monthlyTotalSen)),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = RukuninColors.ForestGreen,
+                            )
+                        }
+                    }
+                    state.paymentSettings.bankAccountInfo?.takeIf { it.isNotBlank() }?.let { bank ->
+                        Text("Rekening / E-Wallet RT: $bank", style = MaterialTheme.typography.labelSmall, color = RukuninColors.MutedSlate)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTariffDialog = false }) { Text("Tutup") }
+            },
         )
     }
 

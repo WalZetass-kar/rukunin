@@ -65,6 +65,7 @@ data class MembershipDto(
     val qrisImageUrl: String? = null,
     val qrisLabel: String? = null,
     val bankAccountInfo: String? = null,
+    val logoUrl: String? = null,
 )
 
 @Serializable
@@ -102,6 +103,7 @@ data class PendingTenantDto(
 @Serializable
 data class AuthMeResponseDto(
     val user: UserDto,
+    val isDemoReadOnly: Boolean = false,
     val memberships: List<MembershipDto> = emptyList(),
     val activeMembership: MembershipDto? = null,
     val linkedResident: LinkedResidentDto? = null,

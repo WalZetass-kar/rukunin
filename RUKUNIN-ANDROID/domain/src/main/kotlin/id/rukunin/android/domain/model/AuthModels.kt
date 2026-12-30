@@ -36,6 +36,7 @@ data class TenantMembership(
     val city: String?,
     val qrisLabel: String?,
     val bankAccountInfo: String?,
+    val logoUrl: String? = null,
 )
 
 data class LinkedResident(
@@ -73,6 +74,7 @@ data class AuthSession(
     val linkedResident: LinkedResident?,
     val pendingJoinRequests: List<PendingJoinRequest>,
     val pendingTenants: List<PendingTenant> = emptyList(),
+    val isDemoReadOnly: Boolean = false,
 )
 
 data class InvitationPreview(

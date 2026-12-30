@@ -2,14 +2,34 @@ package id.rukunin.android.core.network.api
 
 import id.rukunin.android.core.network.dto.AnnouncementsResponseDto
 import id.rukunin.android.core.network.dto.ApproveJoinRequestBodyDto
+import id.rukunin.android.core.network.dto.CastVoteRequestDto
 import id.rukunin.android.core.network.dto.CashAccountsResponseDto
 import id.rukunin.android.core.network.dto.CreateAnnouncementRequestDto
+import id.rukunin.android.core.network.dto.CreateAssetRequestDto
 import id.rukunin.android.core.network.dto.CreateCashAccountRequestDto
 import id.rukunin.android.core.network.dto.CreateExpenseRequestDto
 import id.rukunin.android.core.network.dto.CreateFeeTypeRequestDto
+import id.rukunin.android.core.network.dto.CreateGuestRequestDto
 import id.rukunin.android.core.network.dto.CreateHouseholdRequestDto
 import id.rukunin.android.core.network.dto.CreateInvitationRequestDto
+import id.rukunin.android.core.network.dto.CreateLetterRequestDto
+import id.rukunin.android.core.network.dto.CreateLoanRequestDto
+import id.rukunin.android.core.network.dto.CreatePollRequestDto
+import id.rukunin.android.core.network.dto.CreateResidentReportRequestDto
 import id.rukunin.android.core.network.dto.CreateResidentRequestDto
+import id.rukunin.android.core.network.dto.GuestsResponseDto
+import id.rukunin.android.core.network.dto.InventoryResponseDto
+import id.rukunin.android.core.network.dto.LettersResponseDto
+import id.rukunin.android.core.network.dto.NotificationsResponseDto
+import id.rukunin.android.core.network.dto.PollsResponseDto
+import id.rukunin.android.core.network.dto.ResidentReportsResponseDto
+import id.rukunin.android.core.network.dto.ReviewLetterRequestDto
+import id.rukunin.android.core.network.dto.ReviewLoanRequestDto
+import id.rukunin.android.core.network.dto.SaveSignatureRequestDto
+import id.rukunin.android.core.network.dto.SignatureResponseDto
+import id.rukunin.android.core.network.dto.UpdatePollStatusRequestDto
+import id.rukunin.android.core.network.dto.UpdateResidentReportRequestDto
+import id.rukunin.android.core.network.dto.UpdateTenantLogoRequestDto
 import id.rukunin.android.core.network.dto.ExpensesResponseDto
 import id.rukunin.android.core.network.dto.FeeTypesResponseDto
 import id.rukunin.android.core.network.dto.GenerateInvoicesRequestDto
@@ -280,4 +300,111 @@ interface RukuninCoreApi {
         @Path("id") feeTypeId: String,
         @Body body: UpdateFeeTypeActiveRequestDto,
     ): Response<JsonObject>
+
+    // Surat Pengantar Digital
+    @GET("letters")
+    suspend fun getLetters(): Response<LettersResponseDto>
+
+    @POST("letters")
+    suspend fun createLetter(@Body body: CreateLetterRequestDto): Response<JsonObject>
+
+    @PATCH("letters/{id}/review")
+    suspend fun reviewLetter(
+        @Path("id") letterId: String,
+        @Body body: ReviewLetterRequestDto,
+    ): Response<JsonObject>
+
+    @DELETE("letters/{id}")
+    suspend fun deleteLetter(@Path("id") letterId: String): Response<JsonObject>
+
+    // Pengaduan / Laporan Warga
+    @GET("reports-ticket")
+    suspend fun getResidentReports(): Response<ResidentReportsResponseDto>
+
+    @POST("reports-ticket")
+    suspend fun createResidentReport(@Body body: CreateResidentReportRequestDto): Response<JsonObject>
+
+    @PATCH("reports-ticket/{id}")
+    suspend fun updateResidentReport(
+        @Path("id") reportId: String,
+        @Body body: UpdateResidentReportRequestDto,
+    ): Response<JsonObject>
+
+    @DELETE("reports-ticket/{id}")
+    suspend fun deleteResidentReport(@Path("id") reportId: String): Response<JsonObject>
+
+    // Buku Tamu 1x24 Jam
+    @GET("guests")
+    suspend fun getGuests(): Response<GuestsResponseDto>
+
+    @POST("guests")
+    suspend fun createGuest(@Body body: CreateGuestRequestDto): Response<JsonObject>
+
+    @PATCH("guests/{id}/checkout")
+    suspend fun checkoutGuest(@Path("id") guestId: String): Response<JsonObject>
+
+    @DELETE("guests/{id}")
+    suspend fun deleteGuest(@Path("id") guestId: String): Response<JsonObject>
+
+    // Musyawarah & Voting 1-Rumah-1-Suara
+    @GET("polls")
+    suspend fun getPolls(): Response<PollsResponseDto>
+
+    @POST("polls")
+    suspend fun createPoll(@Body body: CreatePollRequestDto): Response<JsonObject>
+
+    @POST("polls/{id}/vote")
+    suspend fun castPollVote(
+        @Path("id") pollId: String,
+        @Body body: CastVoteRequestDto,
+    ): Response<JsonObject>
+
+    @PATCH("polls/{id}/status")
+    suspend fun updatePollStatus(
+        @Path("id") pollId: String,
+        @Body body: UpdatePollStatusRequestDto,
+    ): Response<JsonObject>
+
+    @DELETE("polls/{id}")
+    suspend fun deletePoll(@Path("id") pollId: String): Response<JsonObject>
+
+    // Inventaris & Peminjaman Aset RT
+    @GET("inventory")
+    suspend fun getInventory(): Response<InventoryResponseDto>
+
+    @POST("inventory/assets")
+    suspend fun createAsset(@Body body: CreateAssetRequestDto): Response<JsonObject>
+
+    @DELETE("inventory/assets/{id}")
+    suspend fun deleteAsset(@Path("id") assetId: String): Response<JsonObject>
+
+    @POST("inventory/loans")
+    suspend fun createLoan(@Body body: CreateLoanRequestDto): Response<JsonObject>
+
+    @PATCH("inventory/loans/{id}")
+    suspend fun reviewLoan(
+        @Path("id") loanId: String,
+        @Body body: ReviewLoanRequestDto,
+    ): Response<JsonObject>
+
+    // Notifikasi In-App
+    @GET("notifications")
+    suspend fun getNotifications(): Response<NotificationsResponseDto>
+
+    @PATCH("notifications/read-all")
+    suspend fun markAllNotificationsRead(): Response<JsonObject>
+
+    // Tanda Tangan Digital (Semua Role)
+    @GET("profile/signature")
+    suspend fun getSignature(): Response<SignatureResponseDto>
+
+    @PUT("profile/signature")
+    suspend fun saveSignature(@Body body: SaveSignatureRequestDto): Response<SignatureResponseDto>
+
+    @DELETE("profile/signature")
+    suspend fun deleteSignature(): Response<SignatureResponseDto>
+
+    // Logo Khusus RT (Ketua RT)
+    @PATCH("tenant")
+    suspend fun updateTenantLogo(@Body body: UpdateTenantLogoRequestDto): Response<JsonObject>
 }

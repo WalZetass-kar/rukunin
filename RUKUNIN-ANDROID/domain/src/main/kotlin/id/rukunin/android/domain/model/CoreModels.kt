@@ -210,6 +210,8 @@ data class ResidentPortalData(
     val invoices: List<Invoice>,
     val payments: List<Payment>,
     val announcements: List<Announcement>,
+    val feeTypes: List<FeeType> = emptyList(),
+    val allowPartialPayments: Boolean = true,
     val paymentSettings: PaymentSettings,
     val totalBalance: String,
     val totalIncome: String,

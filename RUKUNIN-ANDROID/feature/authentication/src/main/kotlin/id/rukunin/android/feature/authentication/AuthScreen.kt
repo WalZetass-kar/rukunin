@@ -307,7 +307,7 @@ fun AuthScreen(
                     ) {
                         HorizontalDivider(modifier = Modifier.weight(1f), color = RukuninColors.HairlineBorder)
                         Text(
-                            text = "Akses Demo Lokal",
+                            text = "Akses Demo (Hanya Baca / Read-Only)",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = RukuninColors.MutedSlate,
                         )

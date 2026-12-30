@@ -30,6 +30,7 @@ data class BillingPaymentUiState(
     val invoices: List<Invoice> = emptyList(),
     val payments: List<Payment> = emptyList(),
     val feeTypes: List<FeeType> = emptyList(),
+    val allowPartialPayments: Boolean = true,
     val paymentSettings: PaymentSettings = PaymentSettings(null, null, null),
     val selectedInvoiceIds: Set<String> = emptySet(),
     val selectedChannel: String = "qris_manual",
@@ -58,13 +59,22 @@ class BillingPaymentViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             if (role == UserRole.RESIDENT) {
                 when (val res = residentRepository.getResidentPortal()) {
-                    is AppResult.Success -> _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            invoices = res.data.invoices,
-                            payments = res.data.payments,
-                            paymentSettings = res.data.paymentSettings,
-                        )
+                    is AppResult.Success -> {
+                        val openIds = res.data.invoices
+                            .filter { it.status.wire != "paid" && it.status.wire != "cancelled" }
+                            .map { it.id }
+                            .toSet()
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                invoices = res.data.invoices,
+                                payments = res.data.payments,
+                                feeTypes = res.data.feeTypes,
+                                allowPartialPayments = res.data.allowPartialPayments,
+                                paymentSettings = res.data.paymentSettings,
+                                selectedInvoiceIds = if (it.selectedInvoiceIds.isEmpty()) openIds else it.selectedInvoiceIds,
+                            )
+                        }
                     }
                     is AppResult.Failure -> _uiState.update {
                         it.copy(isLoading = false, errorMessage = res.error.message)

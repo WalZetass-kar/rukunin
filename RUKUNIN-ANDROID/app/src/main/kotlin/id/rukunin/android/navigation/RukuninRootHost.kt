@@ -19,15 +19,23 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.HowToVote
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,9 +79,17 @@ import id.rukunin.android.feature.finance.FinanceRoute
 import id.rukunin.android.feature.onboarding.OnboardingRoute
 import id.rukunin.android.feature.payment.BillingPaymentRoute
 import id.rukunin.android.feature.profile.AccountSummaryHeaderCard
+import id.rukunin.android.feature.profile.DigitalSignatureScreenContent
+import id.rukunin.android.feature.profile.GuestBookScreenContent
+import id.rukunin.android.feature.profile.InventoryScreenContent
+import id.rukunin.android.feature.profile.LettersScreenContent
 import id.rukunin.android.feature.profile.LogoutConfirmationDialog
+import id.rukunin.android.feature.profile.NotificationsScreenContent
+import id.rukunin.android.feature.profile.PollsScreenContent
 import id.rukunin.android.feature.profile.ProfileEditContent
 import id.rukunin.android.feature.profile.QrisSettingsContent
+import id.rukunin.android.feature.profile.ResidentReportsScreenContent
+import id.rukunin.android.feature.profile.RtLogoSettingsScreenContent
 import id.rukunin.android.feature.profile.RtManagementContent
 import id.rukunin.android.feature.profile.TenantSwitchContent
 import id.rukunin.android.feature.residents.ResidentsRoute
@@ -93,6 +109,14 @@ private enum class ProfileHubRoute {
     RESIDENTS,
     HOUSE_MAP,
     RT_MANAGEMENT,
+    RT_LOGO,
+    LETTERS,
+    REPORTS,
+    GUESTS,
+    POLLS,
+    INVENTORY,
+    NOTIFICATIONS,
+    SIGNATURE,
     ANNOUNCEMENTS,
     NEWS,
     EDIT_PROFILE,
@@ -287,6 +311,34 @@ private fun RukuninMainShell(
                             profileSubRoute = ProfileHubRoute.NEWS
                             selectedTab = FigmaTab.PROFILE
                         },
+                        onNavigateToNotifications = {
+                            profileSubRoute = ProfileHubRoute.NOTIFICATIONS
+                            selectedTab = FigmaTab.PROFILE
+                        },
+                        onNavigateToLetters = {
+                            profileSubRoute = ProfileHubRoute.LETTERS
+                            selectedTab = FigmaTab.PROFILE
+                        },
+                        onNavigateToReports = {
+                            profileSubRoute = ProfileHubRoute.REPORTS
+                            selectedTab = FigmaTab.PROFILE
+                        },
+                        onNavigateToGuests = {
+                            profileSubRoute = ProfileHubRoute.GUESTS
+                            selectedTab = FigmaTab.PROFILE
+                        },
+                        onNavigateToPolls = {
+                            profileSubRoute = ProfileHubRoute.POLLS
+                            selectedTab = FigmaTab.PROFILE
+                        },
+                        onNavigateToInventory = {
+                            profileSubRoute = ProfileHubRoute.INVENTORY
+                            selectedTab = FigmaTab.PROFILE
+                        },
+                        onNavigateToSignature = {
+                            profileSubRoute = ProfileHubRoute.SIGNATURE
+                            selectedTab = FigmaTab.PROFILE
+                        },
                         onNavigateToProfile = {
                             profileSubRoute = if (isManagement) ProfileHubRoute.MENU_HUB else ProfileHubRoute.EDIT_PROFILE
                             selectedTab = FigmaTab.PROFILE
@@ -439,13 +491,70 @@ private fun ProfileAndMenuHost(
                         subtitle = if (isManagement) "Ubah nama tampilan dan kontak akun" else "Ubah profil, kontak & titik lokasi rumah",
                         icon = Icons.Rounded.Person,
                         onClick = { onNavigate(ProfileHubRoute.EDIT_PROFILE) },
+                        showDivider = true,
+                    )
+                    RukuninMenuListItem(
+                        title = "Tanda Tangan Digital",
+                        subtitle = "Gambar atau unggah TTD resmi untuk surat pengantar",
+                        icon = Icons.Rounded.Draw,
+                        onClick = { onNavigate(ProfileHubRoute.SIGNATURE) },
+                        showDivider = true,
+                    )
+                    RukuninMenuListItem(
+                        title = "Notifikasi Lingkungan",
+                        subtitle = "Lihat semua pemberitahuan iuran, surat, dan ronda",
+                        icon = Icons.Rounded.NotificationsActive,
+                        onClick = { onNavigate(ProfileHubRoute.NOTIFICATIONS) },
+                        showDivider = false,
+                    )
+                }
+
+                Text(
+                    text = "Layanan Warga & Komunitas",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = RukuninColors.MutedSlate,
+                )
+                RukuninCard(contentPadding = PaddingValues(0.dp)) {
+                    RukuninMenuListItem(
+                        title = "Surat Pengantar Digital",
+                        subtitle = "Ajukan & pantau surat pengantar RT ber-QR verifikasi",
+                        icon = Icons.Rounded.Description,
+                        onClick = { onNavigate(ProfileHubRoute.LETTERS) },
+                        showDivider = true,
+                    )
+                    RukuninMenuListItem(
+                        title = "Pengaduan & Laporan Warga",
+                        subtitle = "Laporkan kerusakan fasilitas, sampah, atau keamanan",
+                        icon = Icons.Rounded.ReportProblem,
+                        onClick = { onNavigate(ProfileHubRoute.REPORTS) },
+                        showDivider = true,
+                    )
+                    RukuninMenuListItem(
+                        title = "Buku Tamu 1×24 Jam",
+                        subtitle = "Catat tamu menginap atau berkunjung di rumah warga",
+                        icon = Icons.Rounded.PersonAdd,
+                        onClick = { onNavigate(ProfileHubRoute.GUESTS) },
+                        showDivider = true,
+                    )
+                    RukuninMenuListItem(
+                        title = "Musyawarah & Voting",
+                        subtitle = "Voting keputusan RT (1 rumah = 1 suara)",
+                        icon = Icons.Rounded.HowToVote,
+                        onClick = { onNavigate(ProfileHubRoute.POLLS) },
+                        showDivider = true,
+                    )
+                    RukuninMenuListItem(
+                        title = "Inventaris & Pinjam Barang RT",
+                        subtitle = "Cek stok & ajukan pinjam tenda, kursi, dll.",
+                        icon = Icons.Rounded.Inventory2,
+                        onClick = { onNavigate(ProfileHubRoute.INVENTORY) },
                         showDivider = false,
                     )
                 }
 
                 if (canManagePaymentSettings) {
                     Text(
-                        text = "Administrasi Pembayaran RT",
+                        text = "Administrasi Pembayaran & Identitas RT",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = RukuninColors.MutedSlate,
                     )
@@ -462,8 +571,17 @@ private fun ProfileAndMenuHost(
                             subtitle = "Upload gambar QRIS DANA/Bisnis dan info transfer",
                             icon = Icons.Rounded.QrCode2,
                             onClick = { onNavigate(ProfileHubRoute.QRIS_SETTINGS) },
-                            showDivider = false,
+                            showDivider = active.role == UserRole.RT_CHAIR,
                         )
+                        if (active.role == UserRole.RT_CHAIR) {
+                            RukuninMenuListItem(
+                                title = "Logo Khusus RT",
+                                subtitle = "Unggah lambang resmi lingkungan RT Anda",
+                                icon = Icons.Rounded.Image,
+                                onClick = { onNavigate(ProfileHubRoute.RT_LOGO) },
+                                showDivider = false,
+                            )
+                        }
                     }
                 }
 
@@ -544,6 +662,70 @@ private fun ProfileAndMenuHost(
                 onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
             )
             RtManagementContent(session = session)
+        }
+
+        ProfileHubRoute.RT_LOGO -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Logo Khusus RT",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            RtLogoSettingsScreenContent(session = session, onRefreshSession = onRefreshSession)
+        }
+
+        ProfileHubRoute.LETTERS -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Surat Pengantar Digital",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            LettersScreenContent(session = session)
+        }
+
+        ProfileHubRoute.REPORTS -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Pengaduan & Laporan Warga",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            ResidentReportsScreenContent(session = session)
+        }
+
+        ProfileHubRoute.GUESTS -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Buku Tamu 1×24 Jam",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            GuestBookScreenContent(session = session)
+        }
+
+        ProfileHubRoute.POLLS -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Musyawarah & Voting",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            PollsScreenContent(session = session)
+        }
+
+        ProfileHubRoute.INVENTORY -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Inventaris & Pinjam Barang RT",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            InventoryScreenContent(session = session)
+        }
+
+        ProfileHubRoute.NOTIFICATIONS -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Notifikasi Lingkungan",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            NotificationsScreenContent(session = session)
+        }
+
+        ProfileHubRoute.SIGNATURE -> Column(modifier = Modifier.fillMaxSize()) {
+            RukuninSubScreenTopBar(
+                title = "Tanda Tangan Digital",
+                onBackClick = { onNavigate(ProfileHubRoute.MENU_HUB) },
+            )
+            DigitalSignatureScreenContent(session = session)
         }
 
         ProfileHubRoute.ANNOUNCEMENTS -> Column(modifier = Modifier.fillMaxSize()) {

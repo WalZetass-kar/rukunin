@@ -444,6 +444,8 @@ data class ResidentPortalResponseDto(
     val invoices: List<InvoiceDto> = emptyList(),
     val payments: List<PaymentDto> = emptyList(),
     val announcements: List<AnnouncementDto> = emptyList(),
+    val feeTypes: List<FeeTypeDto> = emptyList(),
+    val allowPartialPayments: Boolean = true,
     val paymentSettings: PaymentSettingsDto = PaymentSettingsDto(),
     val aggregateFinance: AggregateFinanceDto = AggregateFinanceDto(),
 )
@@ -545,4 +547,273 @@ data class JoinRequestsResponseDto(
 @Serializable
 data class ApproveJoinRequestBodyDto(
     val createHouseholdFromRequest: Boolean = true,
+)
+
+// ============================================================
+// Web-Parity Community Services, Notifications, Signature & RT Logo DTOs
+// ============================================================
+
+@Serializable
+data class LetterRequestDto(
+    val id: String,
+    val tenantName: String = "",
+    val requesterUserId: String = "",
+    val applicantName: String = "",
+    val applicantNik: String? = null,
+    val houseCode: String? = null,
+    val letterType: String = "pengantar_umum",
+    val letterTypeLabel: String = "Surat Pengantar RT/RW",
+    val formalTitle: String = "SURAT PENGANTAR RT/RW",
+    val purpose: String = "",
+    val notes: String? = null,
+    val status: String = "pending",
+    val letterNumber: String? = null,
+    val verifyCode: String? = null,
+    val approvedByName: String? = null,
+    val approvedSignatureUrl: String? = null,
+    val approvedAt: String? = null,
+    val rejectionReason: String? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class LettersResponseDto(
+    val letters: List<LetterRequestDto> = emptyList(),
+)
+
+@Serializable
+data class CreateLetterRequestDto(
+    val letterType: String,
+    val applicantName: String,
+    val applicantNik: String? = null,
+    val houseCode: String? = null,
+    val purpose: String,
+    val notes: String? = null,
+)
+
+@Serializable
+data class ReviewLetterRequestDto(
+    val action: String,
+    val rejectionReason: String? = null,
+)
+
+@Serializable
+data class ResidentReportDto(
+    val id: String,
+    val reporterUserId: String = "",
+    val reporterName: String = "",
+    val houseCode: String? = null,
+    val category: String = "infrastruktur",
+    val title: String = "",
+    val description: String = "",
+    val photoUrl: String? = null,
+    val locationNote: String? = null,
+    val status: String = "submitted",
+    val responseNote: String? = null,
+    val handledByName: String? = null,
+    val resolvedAt: String? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class ResidentReportsResponseDto(
+    val reports: List<ResidentReportDto> = emptyList(),
+)
+
+@Serializable
+data class CreateResidentReportRequestDto(
+    val category: String,
+    val title: String,
+    val description: String,
+    val locationNote: String? = null,
+    val photoUrl: String? = null,
+)
+
+@Serializable
+data class UpdateResidentReportRequestDto(
+    val status: String,
+    val responseNote: String? = null,
+)
+
+@Serializable
+data class GuestLogDto(
+    val id: String,
+    val reportedByUserId: String = "",
+    val reportedByName: String = "",
+    val houseCode: String? = null,
+    val guestName: String = "",
+    val guestIdNumber: String? = null,
+    val guestPhone: String? = null,
+    val guestCount: Int = 1,
+    val visitType: String = "menginap",
+    val purpose: String = "",
+    val vehiclePlate: String? = null,
+    val checkInAt: String = "",
+    val checkedOutAt: String? = null,
+    val status: String = "active",
+)
+
+@Serializable
+data class GuestsResponseDto(
+    val guests: List<GuestLogDto> = emptyList(),
+)
+
+@Serializable
+data class CreateGuestRequestDto(
+    val guestName: String,
+    val guestIdNumber: String? = null,
+    val guestPhone: String? = null,
+    val guestCount: Int = 1,
+    val visitType: String = "menginap",
+    val purpose: String,
+    val vehiclePlate: String? = null,
+    val houseCode: String? = null,
+)
+
+@Serializable
+data class PollOptionDto(
+    val id: String,
+    val label: String,
+    val votes: Int = 0,
+    val percentage: Int = 0,
+)
+
+@Serializable
+data class PollMyVoteDto(
+    val optionId: String,
+    val voterName: String = "",
+    val houseCode: String? = null,
+    val votedAt: String = "",
+)
+
+@Serializable
+data class CommunityPollDto(
+    val id: String,
+    val title: String = "",
+    val description: String? = null,
+    val createdByName: String = "",
+    val status: String = "open",
+    val closesAt: String? = null,
+    val createdAt: String = "",
+    val totalVotes: Int = 0,
+    val options: List<PollOptionDto> = emptyList(),
+    val myVote: PollMyVoteDto? = null,
+)
+
+@Serializable
+data class PollsResponseDto(
+    val polls: List<CommunityPollDto> = emptyList(),
+    val myHouseCode: String? = null,
+)
+
+@Serializable
+data class CreatePollRequestDto(
+    val title: String,
+    val description: String? = null,
+    val options: List<String>,
+)
+
+@Serializable
+data class CastVoteRequestDto(
+    val optionId: String,
+)
+
+@Serializable
+data class UpdatePollStatusRequestDto(
+    val status: String,
+)
+
+@Serializable
+data class InventoryAssetDto(
+    val id: String,
+    val name: String = "",
+    val category: String = "umum",
+    val totalQty: Int = 1,
+    val availableQty: Int = 1,
+    val condition: String = "baik",
+    val storageLocation: String? = null,
+    val notes: String? = null,
+)
+
+@Serializable
+data class InventoryLoanDto(
+    val id: String,
+    val assetId: String = "",
+    val assetName: String = "",
+    val assetCategory: String = "umum",
+    val borrowerUserId: String = "",
+    val borrowerName: String = "",
+    val houseCode: String? = null,
+    val qty: Int = 1,
+    val purpose: String = "",
+    val neededDate: String = "",
+    val dueReturnDate: String? = null,
+    val status: String = "requested",
+    val approvedByName: String? = null,
+    val returnedAt: String? = null,
+    val notes: String? = null,
+)
+
+@Serializable
+data class InventoryResponseDto(
+    val assets: List<InventoryAssetDto> = emptyList(),
+    val loans: List<InventoryLoanDto> = emptyList(),
+)
+
+@Serializable
+data class CreateAssetRequestDto(
+    val name: String,
+    val category: String = "umum",
+    val totalQty: Int = 1,
+    val condition: String = "baik",
+    val storageLocation: String? = null,
+    val notes: String? = null,
+)
+
+@Serializable
+data class CreateLoanRequestDto(
+    val assetId: String,
+    val qty: Int = 1,
+    val purpose: String,
+    val neededDate: String,
+    val dueReturnDate: String? = null,
+    val houseCode: String? = null,
+)
+
+@Serializable
+data class ReviewLoanRequestDto(
+    val action: String,
+    val returnCondition: String? = null,
+)
+
+@Serializable
+data class InAppNotificationDto(
+    val id: String,
+    val category: String = "info",
+    val title: String = "",
+    val body: String = "",
+    val actionPath: String? = null,
+    val isRead: Boolean = false,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class NotificationsResponseDto(
+    val notifications: List<InAppNotificationDto> = emptyList(),
+    val unreadCount: Int = 0,
+)
+
+@Serializable
+data class SignatureResponseDto(
+    val signatureUrl: String? = null,
+)
+
+@Serializable
+data class SaveSignatureRequestDto(
+    val signatureUrl: String,
+)
+
+@Serializable
+data class UpdateTenantLogoRequestDto(
+    val logoUrl: String?,
 )

@@ -24,14 +24,20 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.HowToVote
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.rukunin.android.core.common.MoneyFormatter
 import id.rukunin.android.core.designsystem.components.BotanicalForestBackdrop
+import id.rukunin.android.core.designsystem.components.DataUrlImage
 import id.rukunin.android.core.designsystem.components.RukuninBrandMark
 import id.rukunin.android.core.designsystem.components.RukuninCard
 import id.rukunin.android.core.designsystem.components.RukuninCompactQuickTile
@@ -73,6 +80,13 @@ fun DashboardRoute(
     onNavigateToSiaga: () -> Unit,
     onNavigateToAnnouncements: () -> Unit,
     onNavigateToNews: () -> Unit = {},
+    onNavigateToNotifications: () -> Unit = onNavigateToAnnouncements,
+    onNavigateToLetters: () -> Unit = {},
+    onNavigateToReports: () -> Unit = {},
+    onNavigateToGuests: () -> Unit = {},
+    onNavigateToPolls: () -> Unit = {},
+    onNavigateToInventory: () -> Unit = {},
+    onNavigateToSignature: () -> Unit = {},
     onNavigateToProfile: () -> Unit,
     isDarkTheme: Boolean = false,
     onToggleTheme: () -> Unit = {},
@@ -115,7 +129,16 @@ fun DashboardRoute(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                RukuninBrandMark(modifier = Modifier.size(38.dp))
+                if (!active.logoUrl.isNullOrBlank()) {
+                    DataUrlImage(
+                        dataUrl = active.logoUrl,
+                        contentDescription = "Logo ${active.tenantName}",
+                        height = 38.dp,
+                        modifier = Modifier.size(38.dp),
+                    )
+                } else {
+                    RukuninBrandMark(modifier = Modifier.size(38.dp))
+                }
                 Text(
                     text = "RuangRT",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -133,11 +156,7 @@ fun DashboardRoute(
                 )
 
                 Surface(
-                    onClick = if (active.role != UserRole.RESIDENT && state.pendingVerificationCount > 0) {
-                        onNavigateToBilling
-                    } else {
-                        onNavigateToAnnouncements
-                    },
+                    onClick = onNavigateToNotifications,
                     shape = CircleShape,
                     color = RukuninColors.PureWhite,
                     border = BorderStroke(1.dp, RukuninColors.HairlineBorder),
@@ -161,6 +180,20 @@ fun DashboardRoute(
                         }
                     }
                 }
+            }
+        }
+
+        // 1b. Demo Read-Only Banner (Selaras dengan Web)
+        if (session.isDemoReadOnly) {
+            RukuninCard(
+                borderColor = RukuninColors.WarningAmber,
+                containerColor = RukuninColors.WarningTint,
+            ) {
+                Text(
+                    text = "Mode Demo (Hanya Baca / Read-Only): Data pratinjau tidak dapat ditambah, diubah, atau dihapus. Daftar akun asli untuk mengelola RT Anda.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = RukuninColors.WarningAmber,
+                )
             }
         }
 
@@ -266,6 +299,16 @@ fun DashboardRoute(
                     }
                 }
 
+                // 5b. Layanan Warga & Komunitas (Selaras dengan Web)
+                CommunityQuickGrid(
+                    onLetters = onNavigateToLetters,
+                    onReports = onNavigateToReports,
+                    onGuests = onNavigateToGuests,
+                    onPolls = onNavigateToPolls,
+                    onInventory = onNavigateToInventory,
+                    onSignature = onNavigateToSignature,
+                )
+
                 // 6. Aktivitas Terbaru (Pembayaran Saya)
                 SectionHeaderRow(
                     title = "Aktivitas terbaru",
@@ -348,6 +391,16 @@ fun DashboardRoute(
                     )
                 }
 
+                // 5b. Layanan Warga & Komunitas (Selaras dengan Web)
+                CommunityQuickGrid(
+                    onLetters = onNavigateToLetters,
+                    onReports = onNavigateToReports,
+                    onGuests = onNavigateToGuests,
+                    onPolls = onNavigateToPolls,
+                    onInventory = onNavigateToInventory,
+                    onSignature = onNavigateToSignature,
+                )
+
                 // 6. Aktivitas Terbaru (Data Nyata Ledger PostgreSQL)
                 SectionHeaderRow(
                     title = "Aktivitas terbaru",
@@ -376,6 +429,34 @@ fun DashboardRoute(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CommunityQuickGrid(
+    onLetters: () -> Unit,
+    onReports: () -> Unit,
+    onGuests: () -> Unit,
+    onPolls: () -> Unit,
+    onInventory: () -> Unit,
+    onSignature: () -> Unit,
+) {
+    Text(
+        text = "Layanan warga & komunitas",
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        color = RukuninColors.CharcoalText,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RukuninCompactQuickTile(label = "Surat RT", icon = Icons.Rounded.Description, onClick = onLetters, modifier = Modifier.weight(1f))
+            RukuninCompactQuickTile(label = "Pengaduan", icon = Icons.Rounded.ReportProblem, onClick = onReports, modifier = Modifier.weight(1f))
+            RukuninCompactQuickTile(label = "Buku Tamu", icon = Icons.Rounded.PersonAdd, onClick = onGuests, modifier = Modifier.weight(1f))
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RukuninCompactQuickTile(label = "Musyawarah", icon = Icons.Rounded.HowToVote, onClick = onPolls, modifier = Modifier.weight(1f))
+            RukuninCompactQuickTile(label = "Inventaris", icon = Icons.Rounded.Inventory2, onClick = onInventory, modifier = Modifier.weight(1f))
+            RukuninCompactQuickTile(label = "Tanda Tangan", icon = Icons.Rounded.Draw, onClick = onSignature, modifier = Modifier.weight(1f))
         }
     }
 }
