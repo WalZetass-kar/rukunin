@@ -4,15 +4,18 @@ import { loginLocalDemo, registerWithEmail, signInWithEmail } from '../lib/fireb
 import { HeroLandingBotanical } from './BotanicalOrnaments.tsx';
 import { RukuninLogo } from './RukuninLogo.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
-import { Modal } from './UIPrimitives.tsx';
-import { CommunityNewsSection } from './landing/CommunityNewsSection.tsx';
-import {
-  AndroidAppSection,
-  AndroidInstallPopup,
-  usePublicAndroidApp,
-} from './landing/AndroidAppShowcase.tsx';
 import { WordRevealTitle, useLandingLenis } from './landing/MotionPrimitives.tsx';
-import { TrustAndFaqSections } from './landing/TrustAndFaqSections.tsx';
+
+const Modal = React.lazy(() => import('./UIPrimitives.tsx').then((m) => ({ default: m.Modal })));
+const CommunityNewsSection = React.lazy(() =>
+  import('./landing/CommunityNewsSection.tsx').then((m) => ({ default: m.CommunityNewsSection })),
+);
+const AndroidAppShowcaseBundle = React.lazy(() =>
+  import('./landing/AndroidAppShowcase.tsx').then((m) => ({ default: m.AndroidAppShowcaseBundle })),
+);
+const TrustAndFaqSections = React.lazy(() =>
+  import('./landing/TrustAndFaqSections.tsx').then((m) => ({ default: m.TrustAndFaqSections })),
+);
 
 const NAV_LINKS = [
   { href: '#kabar', label: 'Kabar Warga' },
@@ -38,7 +41,6 @@ export const AuthLanding: React.FC<{
 
   const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [demoBusy, setDemoBusy] = useState<'rt_chair' | 'resident' | null>(null);
-  const androidApp = usePublicAndroidApp();
 
   const lenisRef = useLandingLenis();
 
@@ -294,25 +296,33 @@ export const AuthLanding: React.FC<{
         </section>
 
         {/* 3. Kabar & Kegiatan Warga */}
-        <CommunityNewsSection onOpenNews={onOpenNews} />
+        <React.Suspense fallback={<div className="min-h-[320px]" aria-hidden="true" />}>
+          <CommunityNewsSection onOpenNews={onOpenNews} />
+        </React.Suspense>
 
         {/* 4. Unduh Aplikasi Android RuangRT */}
-        <AndroidAppSection app={androidApp} />
+        <React.Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
+          <AndroidAppShowcaseBundle />
+        </React.Suspense>
 
         {/* 5. RuangRT Siaga, Keamanan, FAQ & Footer */}
-        <TrustAndFaqSections
-          onOpenAuth={(mode) => openAuthModal(mode)}
-          onOpenDemo={() => setDemoModalOpen(true)}
-        />
+        <React.Suspense fallback={<div className="min-h-[420px]" aria-hidden="true" />}>
+          <TrustAndFaqSections
+            onOpenAuth={(mode) => openAuthModal(mode)}
+            onOpenDemo={() => setDemoModalOpen(true)}
+          />
+        </React.Suspense>
       </main>
 
       {/* Auth Modal (Email & Password) */}
-      <Modal
-        open={emailModalOpen}
-        title={emailMode === 'login' ? 'Masuk Aplikasi RuangRT' : 'Daftar Akun Pengurus / Warga'}
-        subtitle="Gunakan akun email untuk mulai mengelola atau mengakses portal RT."
-        onClose={() => setEmailModalOpen(false)}
-      >
+      {emailModalOpen && (
+        <React.Suspense fallback={null}>
+          <Modal
+            open={emailModalOpen}
+            title={emailMode === 'login' ? 'Masuk Aplikasi RuangRT' : 'Daftar Akun Pengurus / Warga'}
+            subtitle="Gunakan akun email untuk mulai mengelola atau mengakses portal RT."
+            onClose={() => setEmailModalOpen(false)}
+          >
         <div className="space-y-4">
           {emailAuthError && (
             <div className="rounded-lg border border-[#DC2626]/30 bg-red-50 px-3 py-2 text-xs text-[#DC2626]">
@@ -394,15 +404,19 @@ export const AuthLanding: React.FC<{
           </p>
         </div>
       </Modal>
+        </React.Suspense>
+      )}
 
       {/* Demo Role Chooser Modal */}
-      <Modal
-        open={demoModalOpen}
-        title="Pilih Sesi Demo RuangRT"
-        subtitle="Coba langsung aplikasi menggunakan lingkungan simulasi RT 05 / RW 03 Taman Harmoni."
-        onClose={() => setDemoModalOpen(false)}
-        maxWidth="max-w-lg"
-      >
+      {demoModalOpen && (
+        <React.Suspense fallback={null}>
+          <Modal
+            open={demoModalOpen}
+            title="Pilih Sesi Demo RuangRT"
+            subtitle="Coba langsung aplikasi menggunakan lingkungan simulasi RT 05 / RW 03 Taman Harmoni."
+            onClose={() => setDemoModalOpen(false)}
+            maxWidth="max-w-lg"
+          >
         <div className="space-y-3">
           <button
             type="button"
@@ -445,18 +459,17 @@ export const AuthLanding: React.FC<{
           <div className="pt-2 flex items-center justify-between gap-3 text-sm text-[#3F4A45]">
             <span>Hanya ingin melihat tampilan?</span>
             <a
-              href="#showcase"
+              href="#kabar"
               onClick={() => setDemoModalOpen(false)}
               className="font-semibold text-[#173C35] underline underline-offset-4"
             >
-              Lihat Pratinjau Dashboard
+              Lihat Kabar & Fitur
             </a>
           </div>
         </div>
       </Modal>
-
-      {/* Customizable Android Install Promo Popup (configured by Super Admin) */}
-      <AndroidInstallPopup app={androidApp} />
+        </React.Suspense>
+      )}
       </div>
   );
 };

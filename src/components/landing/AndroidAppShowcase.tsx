@@ -582,3 +582,13 @@ export const AndroidInstallPopup: React.FC<{ app: PublicAndroidAppInfo | null }>
     </div>
   );
 };
+
+export const AndroidAppShowcaseBundle: React.FC = () => {
+  const app = usePublicAndroidApp();
+  return (
+    <>
+      <AndroidAppSection app={app} />
+      <AndroidInstallPopup app={app} />
+    </>
+  );
+};
