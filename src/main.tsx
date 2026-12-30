@@ -11,7 +11,7 @@ if (typeof document !== 'undefined' && !document.getElementById('ruangrt-google-
     link.id = 'ruangrt-google-fonts';
     link.rel = 'stylesheet';
     link.href =
-      'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
+      'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=optional';
     document.head.appendChild(link);
   };
   if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
