@@ -1,10 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from 'lenis';
 import { motion } from 'motion/react';
-
-gsap.registerPlugin(ScrollTrigger);
+import type Lenis from 'lenis';
 
 interface WordRevealTitleProps {
   as?: 'h1' | 'h2' | 'h3';
@@ -15,8 +11,8 @@ interface WordRevealTitleProps {
 }
 
 /**
- * Splits a heading into words clipped inside inline wrappers and animates
- * each word upward using GSAP (+ ScrollTrigger for below-the-fold sections).
+ * Splits a heading into words and smoothly reveals them in view without
+ * pulling heavy GSAP/ScrollTrigger bundles into the initial mobile payload.
  */
 export const WordRevealTitle: React.FC<WordRevealTitleProps> = ({
   as = 'h2',
@@ -25,63 +21,27 @@ export const WordRevealTitle: React.FC<WordRevealTitleProps> = ({
   className = '',
   immediate = false,
 }) => {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const words = text.trim().split(/\s+/);
-
-  useEffect(() => {
-    const el = headingRef.current;
-    if (!el) return;
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-
-    const ctx = gsap.context(() => {
-      const tokens = el.querySelectorAll('.word-reveal-token');
-      if (tokens.length === 0) return;
-
-      const rect = el.getBoundingClientRect();
-      const alreadyInView = immediate || rect.top < window.innerHeight * 0.99;
-
-      gsap.from(tokens, {
-        yPercent: 90,
-        opacity: 0,
-        duration: 0.56,
-        stagger: immediate ? 0.045 : 0.035,
-        ease: 'power3.out',
-        clearProps: 'transform,opacity',
-        ...(alreadyInView
-          ? {}
-          : {
-              scrollTrigger: {
-                trigger: el,
-                start: 'top 98%',
-                once: true,
-              },
-            }),
-      });
-    }, headingRef);
-
-    return () => ctx.revert();
-  }, [immediate, text]);
-
   const Tag = as;
 
+  if (immediate) {
+    return (
+      <Tag id={id} className={className}>
+        {text}
+      </Tag>
+    );
+  }
+
   return (
-    <Tag ref={headingRef} id={id} aria-label={text} className={className}>
-      {words.map((word, index) => (
-        <React.Fragment key={`${word}-${index}`}>
-          <span
-            aria-hidden="true"
-            className="inline-block overflow-hidden align-bottom pb-[0.08em] -mb-[0.08em]"
-          >
-            <span className="word-reveal-token inline-block will-change-transform">
-              {word}
-            </span>
-          </span>
-          {index < words.length - 1 ? ' ' : null}
-        </React.Fragment>
-      ))}
-    </Tag>
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+    >
+      <Tag id={id} className={className}>
+        {text}
+      </Tag>
+    </motion.div>
   );
 };
 
@@ -144,47 +104,52 @@ export function useLandingLenis(): React.MutableRefObject<Lenis | null> {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Preserve native hardware momentum scrolling on touch/mobile devices for optimal mobile performance
+    if (window.matchMedia('(pointer: coarse)').matches) return;
 
+    let cancelled = false;
+    let rafId = 0;
+    let lenisInstance: Lenis | null = null;
     const prevScrollBehavior = document.documentElement.style.scrollBehavior;
-    document.documentElement.style.scrollBehavior = 'auto';
 
-    const lenis = new Lenis({
-      duration: 1.0,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-    });
-    lenisRef.current = lenis;
-
-    const onLenisScroll = () => {
-      ScrollTrigger.update();
-    };
-    lenis.on('scroll', onLenisScroll);
-
-    // Prevent Lenis wheel inertia from pulling back programmatic window.scrollTo jumps
     const onNativeWindowScroll = () => {
-      if (lenis.isScrolling === 'smooth' && Math.abs(window.scrollY - lenis.animatedScroll) > 120) {
-        lenis.reset();
+      if (
+        lenisInstance &&
+        lenisInstance.isScrolling === 'smooth' &&
+        Math.abs(window.scrollY - lenisInstance.animatedScroll) > 120
+      ) {
+        lenisInstance.reset();
       }
-      ScrollTrigger.update();
     };
-    window.addEventListener('scroll', onNativeWindowScroll, { passive: true });
 
-    const tick = (time: number) => {
-      lenis.raf(time * 1000);
-    };
-    gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
+    void import('lenis').then(({ default: LenisCtor }) => {
+      if (cancelled) return;
+      document.documentElement.style.scrollBehavior = 'auto';
+      const lenis = new LenisCtor({
+        duration: 1.0,
+        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        smoothWheel: true,
+      });
+      lenisInstance = lenis;
+      lenisRef.current = lenis;
 
-    const refreshId = window.requestAnimationFrame(() => {
-      ScrollTrigger.refresh();
+      window.addEventListener('scroll', onNativeWindowScroll, { passive: true });
+      const loop = (time: number) => {
+        if (cancelled) return;
+        lenis.raf(time);
+        rafId = window.requestAnimationFrame(loop);
+      };
+      rafId = window.requestAnimationFrame(loop);
     });
 
     return () => {
-      window.cancelAnimationFrame(refreshId);
+      cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onNativeWindowScroll);
-      gsap.ticker.remove(tick);
-      lenis.off('scroll', onLenisScroll);
-      lenis.destroy();
+      if (lenisInstance) {
+        lenisInstance.destroy();
+        lenisInstance = null;
+      }
       lenisRef.current = null;
       document.documentElement.style.scrollBehavior = prevScrollBehavior;
     };

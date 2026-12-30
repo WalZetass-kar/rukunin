@@ -1,7 +1,8 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { communityNews, memberships, users } from '../db/schema.ts';
+import { communityNews, memberships, tenants, users } from '../db/schema.ts';
+import { isDemoTenantRecord } from '../middleware/auth.ts';
 import { verifyLocalToken } from './localAuth.ts';
 import { resolveAndNormalizeImageInput } from './uploadRoutes.ts';
 
@@ -53,7 +54,7 @@ function makeSlug(title: string): string {
   return `${base || 'berita-warga'}-${suffix}`;
 }
 
-// Public: list published news for landing page
+// Public: list published news for landing page (prioritizes real RT posts; excludes demo RT once real posts exist)
 newsRouter.get('/', async (_req, res) => {
   try {
     const rows = await db
@@ -70,14 +71,25 @@ newsRouter.get('/', async (_req, res) => {
         eventDate: communityNews.eventDate,
         publishedAt: communityNews.publishedAt,
         authorName: users.fullName,
+        tenantName: tenants.name,
+        tenantCode: tenants.tenantCode,
       })
       .from(communityNews)
       .leftJoin(users, eq(communityNews.authorUserId, users.id))
+      .leftJoin(tenants, eq(communityNews.tenantId, tenants.id))
       .where(eq(communityNews.isPublished, true))
       .orderBy(desc(communityNews.publishedAt))
-      .limit(30);
+      .limit(40);
 
-    res.json({ news: rows });
+    const realRows = rows.filter(
+      (r) => !isDemoTenantRecord({ name: r.tenantName, tenantCode: r.tenantCode }),
+    );
+    const visibleRows = realRows.length > 0 ? realRows : rows;
+
+    res.json({
+      news: visibleRows.slice(0, 30),
+      hasRealNews: realRows.length > 0,
+    });
   } catch (err) {
     res.status(500).json({ error: { message: 'Gagal memuat daftar berita.' } });
   }

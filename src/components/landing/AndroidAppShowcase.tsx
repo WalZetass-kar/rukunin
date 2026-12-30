@@ -21,17 +21,17 @@ export interface AndroidMockupScreenItem {
 
 export const FALLBACK_MOCKUP_SCREENS: AndroidMockupScreenItem[] = [
   {
-    imageUrl: '/assets/app-mockups/screen-1-peta.jpg',
+    imageUrl: '/assets/app-mockups/screen-1-peta.webp',
     label: 'Peta Rumah Warga',
     caption: 'Cari nama, NIK, atau blok dan lihat pin lokasi rumah per RT.',
   },
   {
-    imageUrl: '/assets/app-mockups/screen-2-beranda.jpg',
+    imageUrl: '/assets/app-mockups/screen-2-beranda.webp',
     label: 'Beranda & Kas RT',
     caption: 'Pantau kas lingkungan, pemasukan, pengeluaran, dan menu cepat.',
   },
   {
-    imageUrl: '/assets/app-mockups/screen-3-siaga.jpg',
+    imageUrl: '/assets/app-mockups/screen-3-siaga.webp',
     label: 'RuangRT Siaga',
     caption: 'Walkie-Talkie Push-to-Talk dan tombol SOS darurat real-time.',
   },
@@ -169,7 +169,10 @@ const PhoneMockupFrame: React.FC<PhoneMockupFrameProps> = ({
           <img
             src={screen.imageUrl}
             alt={`Tampilan aplikasi Android RuangRT — ${screen.label}`}
+            width={540}
+            height={1209}
             loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover object-top select-none"
           />
         </div>

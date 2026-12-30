@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "name": "RuangRT",
+  "description": "Platform digital administrasi, kas transparan, peta lokasi rumah warga, dan keamanan lingkungan (Walkie-Talkie PTT & SOS 24/7) untuk RT/RW di Indonesia.",
+  "url": "https://ruangrt.walworks.my.id",
+  "language": "id",
+  "llms_txt": "https://ruangrt.walworks.my.id/llms.txt",
+  "sitemap": "https://ruangrt.walworks.my.id/sitemap.xml",
+  "robots": "https://ruangrt.walworks.my.id/robots.txt",
+  "authentication": {
+    "type": "bearer",
+    "login_url": "https://ruangrt.walworks.my.id/masuk",
+    "register_url": "https://ruangrt.walworks.my.id/daftar"
+  },
+  "capabilities": {
+    "public_read": true,
+    "letter_verification": true,
+    "android_release_discovery": true,
+    "community_news": true
+  },
+  "resources": [
+    {
+      "name": "health",
+      "description": "Status kesehatan server API RuangRT",
+      "url": "https://ruangrt.walworks.my.id/api/v1/health",
+      "method": "GET",
+      "content_type": "application/json",
+      "auth_required": false
+    },
+    {
+      "name": "android_app_release",
+      "description": "Metadata versi dan tautan unduhan aplikasi Android RuangRT",
+      "url": "https://ruangrt.walworks.my.id/api/v1/public/android-app",
+      "method": "GET",
+      "content_type": "application/json",
+      "auth_required": false
+    },
+    {
+      "name": "community_news",
+      "description": "Daftar kabar dan kegiatan warga yang dipublikasikan",
+      "url": "https://ruangrt.walworks.my.id/api/v1/news",
+      "method": "GET",
+      "content_type": "application/json",
+      "auth_required": false
+    },
+    {
+      "name": "letter_verification",
+      "description": "Halaman publik verifikasi keaslian surat pengantar RT",
+      "url": "https://ruangrt.walworks.my.id/verifikasi-surat",
+      "method": "GET",
+      "content_type": "text/html",
+      "auth_required": false
+    }
+  ],
+  "contact": {
+    "developer": "WalZetass-Kar",
+    "website": "https://www.mihwalmaulana.my.id/"
+  }
+}

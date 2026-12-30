@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -6,6 +8,23 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+val keystoreProps = Properties().apply {
+    val propsFile = rootProject.file("keystore.properties")
+    if (propsFile.exists()) {
+        propsFile.inputStream().use { load(it) }
+    }
+}
+
+val releaseStoreFilePath = keystoreProps.getProperty("storeFile") ?: System.getenv("RUANGRT_KEYSTORE_PATH")
+val releaseStorePassword = keystoreProps.getProperty("storePassword") ?: System.getenv("RUANGRT_STORE_PASSWORD")
+val releaseKeyAlias = keystoreProps.getProperty("keyAlias") ?: System.getenv("RUANGRT_KEY_ALIAS")
+val releaseKeyPassword = keystoreProps.getProperty("keyPassword") ?: System.getenv("RUANGRT_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    file(releaseStoreFilePath).exists()
 
 android {
     namespace = "id.rukunin.android"
@@ -16,8 +35,21 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0-phase1"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
     }
 
     flavorDimensions += "environment"
@@ -34,15 +66,15 @@ android {
             dimension = "environment"
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
-            buildConfigField("String", "API_BASE_URL", "\"https://staging-api.rukunin.id/api/v1/\"")
-            buildConfigField("String", "WS_BASE_URL", "\"wss://staging-api.rukunin.id/api/v1/siaga/ws\"")
+            buildConfigField("String", "API_BASE_URL", "\"https://ruangrt.walworks.my.id/api/v1/\"")
+            buildConfigField("String", "WS_BASE_URL", "\"wss://ruangrt.walworks.my.id/api/v1/siaga/ws\"")
             buildConfigField("Boolean", "ALLOW_DEMO_LOGIN", "true")
         }
         create("prod") {
             dimension = "environment"
-            buildConfigField("String", "API_BASE_URL", "\"https://api.rukunin.id/api/v1/\"")
-            buildConfigField("String", "WS_BASE_URL", "\"wss://api.rukunin.id/api/v1/siaga/ws\"")
-            buildConfigField("Boolean", "ALLOW_DEMO_LOGIN", "false")
+            buildConfigField("String", "API_BASE_URL", "\"https://ruangrt.walworks.my.id/api/v1/\"")
+            buildConfigField("String", "WS_BASE_URL", "\"wss://ruangrt.walworks.my.id/api/v1/siaga/ws\"")
+            buildConfigField("Boolean", "ALLOW_DEMO_LOGIN", "true")
         }
     }
 
@@ -53,6 +85,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

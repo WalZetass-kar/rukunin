@@ -212,11 +212,23 @@ export const AuthLanding: React.FC<{
           id="top"
           className="relative scroll-mt-20 overflow-hidden bg-[#173C35] text-white"
         >
-          <img
-            src="/assets/hero-neighborhood.jpg"
-            alt="Suasana lingkungan perumahan warga yang asri"
-            className="absolute inset-0 h-full w-full object-cover object-center scale-[1.01]"
-          />
+          <picture>
+            <source
+              media="(max-width: 767px)"
+              srcSet="/assets/hero-neighborhood-mobile.webp"
+              type="image/webp"
+            />
+            <source srcSet="/assets/hero-neighborhood.webp" type="image/webp" />
+            <img
+              src="/assets/hero-neighborhood.jpg"
+              alt="Suasana lingkungan perumahan warga yang asri"
+              width={1200}
+              height={675}
+              fetchPriority="high"
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover object-center scale-[1.01]"
+            />
+          </picture>
           <div
             className="absolute inset-0 bg-gradient-to-b from-[#13332C]/82 via-[#173C35]/78 to-[#122E28]/88"
             aria-hidden="true"

@@ -1,0 +1,31 @@
+# RuangRT
+
+> RuangRT adalah platform digital administrasi, kas transparan, peta lokasi rumah warga, dan keamanan lingkungan (Walkie-Talkie PTT & SOS Darurat 24/7) berbasis multi-tenant untuk RT dan RW di Indonesia.
+
+RuangRT menyediakan ruang kerja terisolasi per RT/RW (`tenant_id`) sehingga data warga, iuran, kas, jadwal ronda, surat pengantar, dan saluran komunikasi darurat setiap RT tidak pernah bercampur. Tersedia sebagai aplikasi web progresif dan aplikasi Android native.
+
+## Halaman Utama
+
+- [Beranda RuangRT](https://ruangrt.walworks.my.id/): Ringkasan fitur, kabar lingkungan warga, unduh aplikasi Android (.APK), dan FAQ.
+- [Masuk Akun](https://ruangrt.walworks.my.id/masuk): Halaman login pengurus RT, bendahara, staf, warga, dan mode demo hanya-baca (Read-Only).
+- [Daftar RT / Warga](https://ruangrt.walworks.my.id/daftar): Registrasi workspace RT baru atau gabung ke RT menggunakan kode undangan.
+- [Verifikasi Surat Pengantar](https://ruangrt.walworks.my.id/verifikasi-surat): Cek keaslian surat pengantar RT berbasis kode verifikasi & QR Code tanpa perlu login.
+
+## Fitur Utama
+
+- **Kas & Iuran Transparan**: Pengaturan tarif iuran resmi oleh RT, tagihan otomatis bulanan, pembayaran QRIS/transfer/tunai dengan nominal resmi terkunci, dan buku kas terbuka.
+- **Peta Rumah Warga per RT**: Pencarian rumah berdasarkan nama, NIK, atau kode blok dengan pin koordinat terpisah per RT.
+- **RuangRT Siaga (Walkie-Talkie & SOS)**: Komunikasi suara Push-to-Talk half-duplex terisolasi per RT dan tombol panik SOS 24/7.
+- **Administrasi & Komunitas**: Surat pengantar PDF + QR verifikasi, jadwal piket ronda, pengaduan warga, buku tamu, musyawarah voting 1-rumah-1-suara, inventaris RT, tanda tangan digital, dan logo khusus tiap RT.
+
+## Endpoint Publik (Read-Only)
+
+- [Status Kesehatan API](https://ruangrt.walworks.my.id/api/v1/health): Status layanan REST API RuangRT (`application/json`).
+- [Informasi Rilis Aplikasi Android](https://ruangrt.walworks.my.id/api/v1/public/android-app): Metadata versi, SHA-256, ukuran, dan tautan unduh APK resmi.
+- [Kabar Lingkungan Publik](https://ruangrt.walworks.my.id/api/v1/news): Daftar kegiatan dan berita warga yang dipublikasikan.
+
+## Opsional
+
+- [Sitemap XML](https://ruangrt.walworks.my.id/sitemap.xml): Daftar URL publik terindeks.
+- [Robots.txt](https://ruangrt.walworks.my.id/robots.txt): Aturan perayapan mesin pencari.
+- [ARD Manifest](https://ruangrt.walworks.my.id/.well-known/ard.json): Deskripsi sumber daya untuk agen otomatis.

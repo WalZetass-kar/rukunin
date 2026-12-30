@@ -22,17 +22,17 @@ export interface AndroidMockupScreen {
 
 export const DEFAULT_MOCKUP_SCREENS: AndroidMockupScreen[] = [
   {
-    imageUrl: '/assets/app-mockups/screen-1-peta.jpg',
+    imageUrl: '/assets/app-mockups/screen-1-peta.webp',
     label: 'Peta Rumah Warga',
     caption: 'Cari nama, NIK, atau blok dan lihat pin lokasi rumah per RT.',
   },
   {
-    imageUrl: '/assets/app-mockups/screen-2-beranda.jpg',
+    imageUrl: '/assets/app-mockups/screen-2-beranda.webp',
     label: 'Beranda & Kas RT',
     caption: 'Pantau kas lingkungan, pemasukan, pengeluaran, dan menu cepat.',
   },
   {
-    imageUrl: '/assets/app-mockups/screen-3-siaga.jpg',
+    imageUrl: '/assets/app-mockups/screen-3-siaga.webp',
     label: 'RuangRT Siaga',
     caption: 'Walkie-Talkie Push-to-Talk dan tombol SOS darurat real-time.',
   },

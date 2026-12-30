@@ -106,8 +106,42 @@ async function startServer() {
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(__dirname, 'dist');
     const distIndexHtml = fs.readFileSync(path.join(distPath, 'index.html'), 'utf8');
-    app.use(express.static(distPath, { index: false }));
+    app.use(
+      express.static(distPath, {
+        index: false,
+        dotfiles: 'allow',
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.endsWith('/llms.txt')) {
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          } else if (normalized.endsWith('/robots.txt')) {
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          } else if (normalized.endsWith('/sitemap.xml')) {
+            res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          } else if (normalized.includes('/.well-known/') && normalized.endsWith('.json')) {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          } else if (normalized.includes('/assets/') && /\-[a-zA-Z0-9_-]{6,}\.(js|css|woff2?)$/i.test(normalized)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(webp|jpg|jpeg|png|svg|ico|mp3|woff2?)$/i.test(normalized)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+          }
+        },
+      }),
+    );
     app.get('*', (req, res) => {
+      // Never return SPA HTML for missing machine-readable or static asset files
+      if (
+        req.path.startsWith('/.well-known/') ||
+        req.path.startsWith('/assets/') ||
+        /\.(txt|xml|json|js|css|map|ico|png|jpg|jpeg|webp|svg|woff2?|apk)$/i.test(req.path)
+      ) {
+        res.status(404).type('text/plain; charset=utf-8').send('Not Found');
+        return;
+      }
       const publicBaseUrl = resolvePublicBaseUrl(req);
       const safePath = (req.path.startsWith('/') ? req.path : '/').replace(/["'<>&]/g, '');
       const html = distIndexHtml

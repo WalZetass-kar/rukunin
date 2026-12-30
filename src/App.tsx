@@ -54,36 +54,40 @@ import {
 } from './lib/firebase.ts';
 import { ROLE_LABELS } from './lib/format.ts';
 import { AuthLanding } from './components/AuthLanding.tsx';
-import { AuthPage } from './components/AuthPage.tsx';
-import { NewsDetailPage } from './components/NewsDetailPage.tsx';
-import { NewsManagerView } from './components/NewsManagerView.tsx';
-import { OnboardingView } from './components/OnboardingView.tsx';
-import { PlatformAdminView } from './components/PlatformAdminView.tsx';
-import { DashboardView, type AdminSection } from './components/DashboardView.tsx';
-import { HouseholdsView } from './components/HouseholdsView.tsx';
-import { HouseMapView } from './components/HouseMapView.tsx';
-import { InvoicesView } from './components/InvoicesView.tsx';
-import { PaymentsView } from './components/PaymentsView.tsx';
-import { LedgerExpensesView, type LedgerSubTab } from './components/LedgerExpensesView.tsx';
-import { ReportsView } from './components/ReportsView.tsx';
-import { AnnouncementsView } from './components/AnnouncementsView.tsx';
-import { LettersView } from './components/LettersView.tsx';
-import { VerifyLetterPage } from './components/VerifyLetterPage.tsx';
-import { ResidentReportsView } from './components/ResidentReportsView.tsx';
-import { GuestBookView } from './components/GuestBookView.tsx';
-import { PollsView } from './components/PollsView.tsx';
-import { InventoryView } from './components/InventoryView.tsx';
-import { NotificationBell } from './components/NotificationBell.tsx';
-import { QuickActionFab } from './components/QuickActionFab.tsx';
-import { SettingsView, type SettingsSubTab } from './components/SettingsView.tsx';
-import { ResidentPortal } from './components/ResidentPortal.tsx';
-import { SiagaWorkspace } from './components/siaga/SiagaWorkspace.tsx';
+import type { AdminSection } from './components/DashboardView.tsx';
+import type { LedgerSubTab } from './components/LedgerExpensesView.tsx';
+import type { SettingsSubTab } from './components/SettingsView.tsx';
 import type { SiagaSubTab } from './components/siaga/types.ts';
 import { useGlobalSiagaAudio } from './hooks/useGlobalSiagaAudio.ts';
 import { RukuninLogo } from './components/RukuninLogo.tsx';
 import { ThemeToggle } from './components/ThemeToggle.tsx';
 import { AppBootSkeleton } from './components/Skeletons.tsx';
 import { ConfirmDialog, OfflineIndicator } from './components/UIPrimitives.tsx';
+
+const AuthPage = React.lazy(() => import('./components/AuthPage.tsx').then((m) => ({ default: m.AuthPage })));
+const NewsDetailPage = React.lazy(() => import('./components/NewsDetailPage.tsx').then((m) => ({ default: m.NewsDetailPage })));
+const NewsManagerView = React.lazy(() => import('./components/NewsManagerView.tsx').then((m) => ({ default: m.NewsManagerView })));
+const OnboardingView = React.lazy(() => import('./components/OnboardingView.tsx').then((m) => ({ default: m.OnboardingView })));
+const PlatformAdminView = React.lazy(() => import('./components/PlatformAdminView.tsx').then((m) => ({ default: m.PlatformAdminView })));
+const DashboardView = React.lazy(() => import('./components/DashboardView.tsx').then((m) => ({ default: m.DashboardView })));
+const HouseholdsView = React.lazy(() => import('./components/HouseholdsView.tsx').then((m) => ({ default: m.HouseholdsView })));
+const HouseMapView = React.lazy(() => import('./components/HouseMapView.tsx').then((m) => ({ default: m.HouseMapView })));
+const InvoicesView = React.lazy(() => import('./components/InvoicesView.tsx').then((m) => ({ default: m.InvoicesView })));
+const PaymentsView = React.lazy(() => import('./components/PaymentsView.tsx').then((m) => ({ default: m.PaymentsView })));
+const LedgerExpensesView = React.lazy(() => import('./components/LedgerExpensesView.tsx').then((m) => ({ default: m.LedgerExpensesView })));
+const ReportsView = React.lazy(() => import('./components/ReportsView.tsx').then((m) => ({ default: m.ReportsView })));
+const AnnouncementsView = React.lazy(() => import('./components/AnnouncementsView.tsx').then((m) => ({ default: m.AnnouncementsView })));
+const LettersView = React.lazy(() => import('./components/LettersView.tsx').then((m) => ({ default: m.LettersView })));
+const VerifyLetterPage = React.lazy(() => import('./components/VerifyLetterPage.tsx').then((m) => ({ default: m.VerifyLetterPage })));
+const ResidentReportsView = React.lazy(() => import('./components/ResidentReportsView.tsx').then((m) => ({ default: m.ResidentReportsView })));
+const GuestBookView = React.lazy(() => import('./components/GuestBookView.tsx').then((m) => ({ default: m.GuestBookView })));
+const PollsView = React.lazy(() => import('./components/PollsView.tsx').then((m) => ({ default: m.PollsView })));
+const InventoryView = React.lazy(() => import('./components/InventoryView.tsx').then((m) => ({ default: m.InventoryView })));
+const NotificationBell = React.lazy(() => import('./components/NotificationBell.tsx').then((m) => ({ default: m.NotificationBell })));
+const QuickActionFab = React.lazy(() => import('./components/QuickActionFab.tsx').then((m) => ({ default: m.QuickActionFab })));
+const SettingsView = React.lazy(() => import('./components/SettingsView.tsx').then((m) => ({ default: m.SettingsView })));
+const ResidentPortal = React.lazy(() => import('./components/ResidentPortal.tsx').then((m) => ({ default: m.ResidentPortal })));
+const SiagaWorkspace = React.lazy(() => import('./components/siaga/SiagaWorkspace.tsx').then((m) => ({ default: m.SiagaWorkspace })));
 
 interface MembershipRecord {
   membershipId: string;
@@ -375,6 +379,7 @@ const PublicRouter: React.FC<{ initialInviteCode: string | null }> = ({ initialI
   );
 
   return (
+    <React.Suspense fallback={<AppBootSkeleton label="Memuat halaman..." />}>
     <Routes>
       <Route
         path="/"
@@ -421,6 +426,7 @@ const PublicRouter: React.FC<{ initialInviteCode: string | null }> = ({ initialI
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </React.Suspense>
   );
 };
 
@@ -594,10 +600,12 @@ export default function App() {
   if (verifyLetterMatch) {
     return (
       <AppErrorBoundary>
-        <VerifyLetterPage
-          code={decodeURIComponent(verifyLetterMatch[1])}
-          onBackHome={() => navigate(authUser ? '/dashboard' : '/')}
-        />
+        <React.Suspense fallback={<AppBootSkeleton label="Memuat verifikasi surat..." />}>
+          <VerifyLetterPage
+            code={decodeURIComponent(verifyLetterMatch[1])}
+            onBackHome={() => navigate(authUser ? '/dashboard' : '/')}
+          />
+        </React.Suspense>
       </AppErrorBoundary>
     );
   }
@@ -649,21 +657,23 @@ export default function App() {
   if (me?.user?.isPlatformAdmin && isSuperAdminRoute) {
     return (
       <AppErrorBoundary>
-        <PlatformAdminView
-          currentUserId={me.user.id}
-          userName={me.user.fullName}
-          userEmail={me.user.email}
-          hasActiveMembership={Boolean(me.activeMembership)}
-          onBack={
-            me.activeMembership
-              ? () => {
-                  navigate('/dashboard');
-                  void loadMe();
-                }
-              : undefined
-          }
-          onOpenOnboarding={() => navigate('/onboarding')}
-        />
+        <React.Suspense fallback={<AppBootSkeleton label="Memuat Panel Super Admin..." />}>
+          <PlatformAdminView
+            currentUserId={me.user.id}
+            userName={me.user.fullName}
+            userEmail={me.user.email}
+            hasActiveMembership={Boolean(me.activeMembership)}
+            onBack={
+              me.activeMembership
+                ? () => {
+                    navigate('/dashboard');
+                    void loadMe();
+                  }
+                : undefined
+            }
+            onOpenOnboarding={() => navigate('/onboarding')}
+          />
+        </React.Suspense>
         <OfflineIndicator />
       </AppErrorBoundary>
     );
@@ -672,19 +682,21 @@ export default function App() {
   if (!me || !me.activeMembership || isOnboardingRoute) {
     return (
       <AppErrorBoundary>
-        <OnboardingView
-          user={me?.user ?? { fullName: authUser.displayName || 'Pengguna', email: authUser.email || '' }}
-          pendingRequests={me?.pendingJoinRequests ?? []}
-          pendingTenants={me?.pendingTenants ?? []}
-          initialInviteCode={initialInviteCode}
-          onWorkspaceReady={async (tenantId) => {
-            await loadMe(tenantId);
-            navigate('/dashboard', { replace: true });
-          }}
-          onRefreshStatus={() => loadMe()}
-          onOpenSuperAdmin={me?.user?.isPlatformAdmin ? () => navigate('/superadmin') : undefined}
-          onCancel={me?.activeMembership ? () => navigate('/dashboard') : undefined}
-        />
+        <React.Suspense fallback={<AppBootSkeleton label="Memuat persiapan lingkungan..." />}>
+          <OnboardingView
+            user={me?.user ?? { fullName: authUser.displayName || 'Pengguna', email: authUser.email || '' }}
+            pendingRequests={me?.pendingJoinRequests ?? []}
+            pendingTenants={me?.pendingTenants ?? []}
+            initialInviteCode={initialInviteCode}
+            onWorkspaceReady={async (tenantId) => {
+              await loadMe(tenantId);
+              navigate('/dashboard', { replace: true });
+            }}
+            onRefreshStatus={() => loadMe()}
+            onOpenSuperAdmin={me?.user?.isPlatformAdmin ? () => navigate('/superadmin') : undefined}
+            onCancel={me?.activeMembership ? () => navigate('/dashboard') : undefined}
+          />
+        </React.Suspense>
         <OfflineIndicator />
       </AppErrorBoundary>
     );
@@ -696,16 +708,18 @@ export default function App() {
   if (isResidentOnly || (isResidentPortalRoute && Boolean(me.linkedResident))) {
     return (
       <AppErrorBoundary>
-        <ResidentPortal
-          tenantId={active.tenantId}
-          tenantName={active.tenantName}
-          tenantLogoUrl={active.logoUrl}
-          userId={me.user.id}
-          userEmail={me.user.email}
-          userRole={active.role}
-          isDemoReadOnly={Boolean(me.isDemoReadOnly)}
-          onExitPreview={!isResidentOnly ? () => navigate('/dashboard') : undefined}
-        />
+        <React.Suspense fallback={<AppBootSkeleton label="Memuat Portal Warga..." />}>
+          <ResidentPortal
+            tenantId={active.tenantId}
+            tenantName={active.tenantName}
+            tenantLogoUrl={active.logoUrl}
+            userId={me.user.id}
+            userEmail={me.user.email}
+            userRole={active.role}
+            isDemoReadOnly={Boolean(me.isDemoReadOnly)}
+            onExitPreview={!isResidentOnly ? () => navigate('/dashboard') : undefined}
+          />
+        </React.Suspense>
         <OfflineIndicator />
       </AppErrorBoundary>
     );
@@ -1299,7 +1313,9 @@ export default function App() {
                 <span className="w-1.5 h-1.5 rounded-full bg-[#2E765D]" />
                 {ROLE_LABELS[active.role] ?? active.role} · <span className="font-mono-tabular text-[#173C35] font-semibold">{active.tenantCode}</span>
               </span>
-              <NotificationBell onNavigate={(p) => navigate(p)} />
+              <React.Suspense fallback={null}>
+                <NotificationBell onNavigate={(p) => navigate(p)} />
+              </React.Suspense>
               <div className="lg:hidden">
                 <ThemeToggle />
               </div>
@@ -1324,6 +1340,7 @@ export default function App() {
           )}
 
           <main className="flex-1 px-4 sm:px-6 lg:px-8 py-7 max-w-7xl w-full mx-auto">
+            <React.Suspense fallback={<AppBootSkeleton label="Memuat modul..." />}>
             <div
               key={`${active.tenantId}:${section}:${section === 'ledger' ? ledgerTab : ''}:${section === 'siaga' ? siagaTab : ''}:${section === 'settings' ? settingsTab : ''}`}
               className="rukunin-page-enter"
@@ -1418,6 +1435,7 @@ export default function App() {
               />
             )}
             </div>
+            </React.Suspense>
           </main>
         </div>
       </div>
@@ -1434,16 +1452,18 @@ export default function App() {
         }}
         onCancel={() => setConfirmLogoutOpen(false)}
       />
-      <QuickActionFab
-        mode="admin"
-        onNavigate={(target) => {
-          if (target === 'sos') handleNavigateSection('siaga', 'sos');
-          else if (target === 'ptt') handleNavigateSection('siaga', 'ptt');
-          else if (target === 'ronda') handleNavigateSection('siaga', 'ronda');
-          else if (target === 'bills') handleNavigateSection('invoices');
-          else handleNavigateSection(target);
-        }}
-      />
+      <React.Suspense fallback={null}>
+        <QuickActionFab
+          mode="admin"
+          onNavigate={(target) => {
+            if (target === 'sos') handleNavigateSection('siaga', 'sos');
+            else if (target === 'ptt') handleNavigateSection('siaga', 'ptt');
+            else if (target === 'ronda') handleNavigateSection('siaga', 'ronda');
+            else if (target === 'bills') handleNavigateSection('invoices');
+            else handleNavigateSection(target);
+          }}
+        />
+      </React.Suspense>
       <OfflineIndicator />
     </AppErrorBoundary>
   );

@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Allow: /masuk
+Allow: /daftar
+Allow: /verifikasi-surat
+Allow: /berita/
+Allow: /llms.txt
+Allow: /.well-known/ard.json
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /warga-portal
+Disallow: /superadmin
+Disallow: /pengaturan
+
+Sitemap: https://ruangrt.walworks.my.id/sitemap.xml

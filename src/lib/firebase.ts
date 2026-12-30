@@ -1,18 +1,7 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-} from 'firebase/auth';
-import firebaseConfig from '../../firebase-config.json';
-
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-export const googleAuthProvider = new GoogleAuthProvider();
+import type { Auth, User as FirebaseUser } from 'firebase/auth';
 
 const LOCAL_SESSION_KEY = 'rukunin_local_auth_v1';
+const FIREBASE_SESSION_HINT_KEY = 'rukunin_fb_auth_hint_v1';
 
 export interface AuthSessionUser {
   uid: string;
@@ -29,6 +18,41 @@ interface StoredLocalSession {
     email: string;
     fullName: string;
   };
+}
+
+interface FirebaseAuthBundle {
+  auth: Auth;
+  signInWithPopup: typeof import('firebase/auth').signInWithPopup;
+  signOut: typeof import('firebase/auth').signOut;
+  onAuthStateChanged: typeof import('firebase/auth').onAuthStateChanged;
+  GoogleAuthProvider: typeof import('firebase/auth').GoogleAuthProvider;
+}
+
+let firebaseBundlePromise: Promise<FirebaseAuthBundle> | null = null;
+let loadedFirebaseAuth: Auth | null = null;
+let firebaseWatcherStarted = false;
+
+async function loadFirebaseAuth(): Promise<FirebaseAuthBundle> {
+  if (!firebaseBundlePromise) {
+    firebaseBundlePromise = Promise.all([
+      import('firebase/app'),
+      import('firebase/auth'),
+      import('../../firebase-config.json'),
+    ]).then(([fbApp, fbAuth, configMod]) => {
+      const firebaseConfig = configMod.default ?? configMod;
+      const app = fbApp.getApps().length ? fbApp.getApp() : fbApp.initializeApp(firebaseConfig);
+      const auth = fbAuth.getAuth(app);
+      loadedFirebaseAuth = auth;
+      return {
+        auth,
+        signInWithPopup: fbAuth.signInWithPopup,
+        signOut: fbAuth.signOut,
+        onAuthStateChanged: fbAuth.onAuthStateChanged,
+        GoogleAuthProvider: fbAuth.GoogleAuthProvider,
+      };
+    });
+  }
+  return firebaseBundlePromise;
 }
 
 let activeTenantIdHeader: string | null = null;
@@ -56,6 +80,38 @@ function writeLocalSession(session: StoredLocalSession | null) {
   }
 }
 
+function hasFirebaseSessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(FIREBASE_SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setFirebaseSessionHint(active: boolean) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (active) {
+      window.localStorage.setItem(FIREBASE_SESSION_HINT_KEY, '1');
+    } else {
+      window.localStorage.removeItem(FIREBASE_SESSION_HINT_KEY);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function mapFirebaseUser(fb: FirebaseUser | null): AuthSessionUser | null {
+  if (!fb) return null;
+  return {
+    uid: fb.uid,
+    email: fb.email || '',
+    displayName: fb.displayName || fb.email?.split('@')[0] || 'Pengguna',
+    provider: 'firebase',
+  };
+}
+
 function getCurrentAuthUser(): AuthSessionUser | null {
   const local = readLocalSession();
   if (local) {
@@ -66,16 +122,7 @@ function getCurrentAuthUser(): AuthSessionUser | null {
       provider: 'local',
     };
   }
-  const fb = auth.currentUser;
-  if (fb) {
-    return {
-      uid: fb.uid,
-      email: fb.email || '',
-      displayName: fb.displayName || fb.email?.split('@')[0] || 'Pengguna',
-      provider: 'firebase',
-    };
-  }
-  return null;
+  return mapFirebaseUser(loadedFirebaseAuth?.currentUser ?? null);
 }
 
 function notifyAuthListeners() {
@@ -83,6 +130,21 @@ function notifyAuthListeners() {
   for (const cb of authListeners) {
     cb(current);
   }
+}
+
+function ensureFirebaseAuthListener() {
+  if (firebaseWatcherStarted) return;
+  firebaseWatcherStarted = true;
+  void loadFirebaseAuth()
+    .then(({ auth, onAuthStateChanged }) => {
+      onAuthStateChanged(auth, (fbUser) => {
+        setFirebaseSessionHint(Boolean(fbUser));
+        notifyAuthListeners();
+      });
+    })
+    .catch(() => {
+      firebaseWatcherStarted = false;
+    });
 }
 
 export function subscribeAuthState(cb: (user: AuthSessionUser | null) => void): () => void {
@@ -103,28 +165,38 @@ export function subscribeAuthState(cb: (user: AuthSessionUser | null) => void): 
       displayName: local.user.fullName,
       provider: 'local',
     });
+  } else if (hasFirebaseSessionHint()) {
+    ensureFirebaseAuthListener();
+  } else {
+    // Immediately unblock first paint on public landing/auth pages without waiting for Firebase SDK
+    wrappedCb(null);
   }
-
-  const unsubFb = onAuthStateChanged(auth, () => {
-    notifyAuthListeners();
-  });
 
   return () => {
     authListeners.delete(wrappedCb);
-    unsubFb();
   };
 }
 
 export async function getActiveAuthToken(): Promise<string | null> {
   const local = readLocalSession();
   if (local?.token) return local.token;
+  if (!hasFirebaseSessionHint() && !loadedFirebaseAuth) return null;
+  const { auth } = await loadFirebaseAuth();
   await auth.authStateReady();
   const fbUser = auth.currentUser;
   if (!fbUser) return null;
   return await fbUser.getIdToken();
 }
 
-export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
+export const signInWithGoogle = async () => {
+  ensureFirebaseAuthListener();
+  const { auth, signInWithPopup, GoogleAuthProvider } = await loadFirebaseAuth();
+  const provider = new GoogleAuthProvider();
+  const cred = await signInWithPopup(auth, provider);
+  setFirebaseSessionHint(true);
+  notifyAuthListeners();
+  return cred;
+};
 
 async function postLocalAuth(path: string, payload: Record<string, unknown>) {
   const res = await fetch(path, {
@@ -158,9 +230,11 @@ export const loginLocalDemo = (
 
 export const logOut = async () => {
   writeLocalSession(null);
+  setFirebaseSessionHint(false);
   setActiveTenantHeader(null);
   void fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
-  if (auth.currentUser) {
+  if (loadedFirebaseAuth?.currentUser) {
+    const { auth, signOut } = await loadFirebaseAuth();
     await signOut(auth);
   }
   notifyAuthListeners();
