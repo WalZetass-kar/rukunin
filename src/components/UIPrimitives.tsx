@@ -1,8 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   Inbox,
@@ -558,6 +560,125 @@ export const OfflineIndicator: React.FC = () => {
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
       <span>Mode Offline — Data finansial hanya dapat diubah saat terhubung ke server.</span>
+    </div>
+  );
+};
+
+export function usePagination<T>(items: T[], pageSize = 10) {
+  const [page, setPage] = useState(1);
+  const totalItems = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
+
+  const pageItems = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return items.slice(start, start + pageSize);
+  }, [items, safePage, pageSize]);
+
+  return {
+    page: safePage,
+    setPage,
+    pageSize,
+    totalItems,
+    totalPages,
+    pageItems,
+  };
+}
+
+export const PaginationBar: React.FC<{
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  pageSize?: number;
+  itemLabel?: string;
+  onPageChange: (nextPage: number) => void;
+}> = ({
+  page,
+  totalPages,
+  totalItems,
+  pageSize = 10,
+  itemLabel = 'data',
+  onPageChange,
+}) => {
+  if (totalItems <= pageSize || totalPages <= 1) return null;
+
+  const start = (page - 1) * pageSize + 1;
+  const end = Math.min(totalItems, page * pageSize);
+
+  const pageNumbers: Array<number | 'ellipsis'> = [];
+  if (totalPages <= 5) {
+    for (let i = 1; i <= totalPages; i++) pageNumbers.push(i);
+  } else {
+    pageNumbers.push(1);
+    if (page > 3) pageNumbers.push('ellipsis');
+    const from = Math.max(2, page - 1);
+    const to = Math.min(totalPages - 1, page + 1);
+    for (let i = from; i <= to; i++) pageNumbers.push(i);
+    if (page < totalPages - 2) pageNumbers.push('ellipsis');
+    pageNumbers.push(totalPages);
+  }
+
+  return (
+    <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#E2ECE7] bg-white px-4 py-3 text-xs">
+      <p className="text-[#52655E] text-center sm:text-left tabular-nums">
+        Menampilkan <span className="font-semibold text-[#0E3B2E]">{start}–{end}</span> dari{' '}
+        <span className="font-semibold text-[#0E3B2E]">{totalItems}</span> {itemLabel}
+      </p>
+
+      <div className="flex items-center justify-center sm:justify-end gap-1.5 flex-wrap">
+        <button
+          type="button"
+          disabled={page <= 1}
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+          className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg border border-[#D7E4DD] bg-white font-semibold text-[#0E3B2E] hover:bg-[#F1F8F4] disabled:opacity-45 disabled:pointer-events-none transition-colors cursor-pointer"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+          <span>Sebelumnya</span>
+        </button>
+
+        <div className="hidden sm:inline-flex items-center gap-1">
+          {pageNumbers.map((num, idx) =>
+            num === 'ellipsis' ? (
+              <span key={`e-${idx}`} className="px-1.5 text-[#7A8F86]">
+                …
+              </span>
+            ) : (
+              <button
+                key={num}
+                type="button"
+                onClick={() => onPageChange(num)}
+                className={`min-w-[34px] min-h-[34px] px-2 rounded-lg font-semibold tabular-nums transition-colors cursor-pointer ${
+                  num === page
+                    ? 'bg-[#0E3B2E] text-white shadow-xs'
+                    : 'border border-transparent text-[#335C4D] hover:border-[#D7E4DD] hover:bg-[#F1F8F4]'
+                }`}
+              >
+                {num}
+              </button>
+            ),
+          )}
+        </div>
+
+        <span className="sm:hidden px-2 font-semibold text-[#0E3B2E] tabular-nums">
+          {page} / {totalPages}
+        </span>
+
+        <button
+          type="button"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+          className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg border border-[#D7E4DD] bg-white font-semibold text-[#0E3B2E] hover:bg-[#F1F8F4] disabled:opacity-45 disabled:pointer-events-none transition-colors cursor-pointer"
+        >
+          <span>Berikutnya</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
     </div>
   );
 };

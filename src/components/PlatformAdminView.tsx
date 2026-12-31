@@ -35,7 +35,7 @@ import { apiJson, logOut } from '../lib/firebase.ts';
 import { formatDateTimeId } from '../lib/format.ts';
 import { RukuninLogo } from './RukuninLogo.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
-import { AnimatedNumber, ConfirmDialog, FloatingToast, Modal } from './UIPrimitives.tsx';
+import { AnimatedNumber, ConfirmDialog, FloatingToast, Modal, PaginationBar, usePagination } from './UIPrimitives.tsx';
 import { SignatureModal } from './SignatureManager.tsx';
 import { PlatformAndroidAppTab } from './PlatformAndroidAppTab.tsx';
 
@@ -406,6 +406,38 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
         (u.phone ?? '').toLowerCase().includes(q),
     );
   }, [usersList, userSearch]);
+
+  const {
+    page: tenantPage,
+    setPage: setTenantPage,
+    totalPages: tenantTotalPages,
+    totalItems: tenantTotalItems,
+    pageItems: pagedTenants,
+  } = usePagination(filteredTenants, 10);
+
+  const {
+    page: userPage,
+    setPage: setUserPage,
+    totalPages: userTotalPages,
+    totalItems: userTotalItems,
+    pageItems: pagedUsers,
+  } = usePagination(filteredUsers, 10);
+
+  const {
+    page: logPage,
+    setPage: setLogPage,
+    totalPages: logTotalPages,
+    totalItems: logTotalItems,
+    pageItems: pagedLogs,
+  } = usePagination(logsList, 10);
+
+  useEffect(() => {
+    setTenantPage(1);
+  }, [tenantFilter, tenantSearch, setTenantPage]);
+
+  useEffect(() => {
+    setUserPage(1);
+  }, [userSearch, setUserPage]);
 
   const navItems: Array<{
     id: PlatformTab;
@@ -933,7 +965,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                         </td>
                       </tr>
                     ) : (
-                      filteredTenants.map((t) => {
+                      pagedTenants.map((t) => {
                         const badge = TENANT_STATUS_LABEL[t.status] ?? { label: t.status, tone: 'neutral' as const };
                         return (
                           <tr key={t.id}>
@@ -1020,6 +1052,16 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                     )}
                   </tbody>
                 </table>
+              </div>
+              <div className="px-4 pb-4">
+                <PaginationBar
+                  page={tenantPage}
+                  totalPages={tenantTotalPages}
+                  totalItems={tenantTotalItems}
+                  pageSize={10}
+                  itemLabel="lingkungan RT"
+                  onPageChange={setTenantPage}
+                />
               </div>
             </div>
           )}
@@ -1231,7 +1273,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredUsers.map((u) => {
+                    {pagedUsers.map((u) => {
                       const isSelf = u.id === currentUserId;
                       return (
                         <tr key={u.id}>
@@ -1287,6 +1329,16 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                   </tbody>
                 </table>
               </div>
+              <div className="px-4 pb-4">
+                <PaginationBar
+                  page={userPage}
+                  totalPages={userTotalPages}
+                  totalItems={userTotalItems}
+                  pageSize={10}
+                  itemLabel="pengguna"
+                  onPageChange={setUserPage}
+                />
+              </div>
             </div>
           )}
 
@@ -1317,7 +1369,7 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                         </td>
                       </tr>
                     ) : (
-                      logsList.map((log) => (
+                      pagedLogs.map((log) => (
                         <tr key={log.id}>
                           <td className="text-xs whitespace-nowrap">{formatDateTimeId(log.createdAt)}</td>
                           <td className="text-xs font-semibold text-[#173C35]">{log.tenantName || '-'}</td>
@@ -1331,6 +1383,16 @@ export const PlatformAdminView: React.FC<PlatformAdminViewProps> = ({
                     )}
                   </tbody>
                 </table>
+              </div>
+              <div className="px-4 pb-4">
+                <PaginationBar
+                  page={logPage}
+                  totalPages={logTotalPages}
+                  totalItems={logTotalItems}
+                  pageSize={10}
+                  itemLabel="catatan audit"
+                  onPageChange={setLogPage}
+                />
               </div>
             </div>
           )}

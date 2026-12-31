@@ -14,7 +14,7 @@ import {
 import { apiJson } from '../lib/firebase.ts';
 import { formatDateId, formatDateTimeId } from '../lib/format.ts';
 import { uploadImageAndGetUrl } from '../lib/image.ts';
-import { ConfirmDialog, EmptyState, FloatingToast, Modal, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal, PaginationBar, StatusLabel, usePagination } from './UIPrimitives.tsx';
 
 export interface GuestLogItem {
   id: string;
@@ -115,6 +115,18 @@ export const GuestBookView: React.FC<{
       );
     });
   }, [guests, search, statusFilter]);
+
+  const {
+    page: guestPage,
+    setPage: setGuestPage,
+    totalPages: guestTotalPages,
+    totalItems: guestTotalItems,
+    pageItems: pagedGuests,
+  } = usePagination(filtered, 10);
+
+  useEffect(() => {
+    setGuestPage(1);
+  }, [search, statusFilter, setGuestPage]);
 
   const handleUploadIdPhoto = async (file: File) => {
     setUploadingPhoto(true);
@@ -295,7 +307,7 @@ export const GuestBookView: React.FC<{
             description="Klik Lapor Tamu Baru untuk mendaftarkan tamu menginap, pekerja/tukang, atau penyewa baru di rumah Anda."
           />
         ) : (
-          filtered.map((item, idx) => (
+          pagedGuests.map((item, idx) => (
             <div
               key={item.id}
               style={{ ['--item-idx' as string]: idx }}
@@ -365,6 +377,15 @@ export const GuestBookView: React.FC<{
           ))
         )}
       </div>
+
+      <PaginationBar
+        page={guestPage}
+        totalPages={guestTotalPages}
+        totalItems={guestTotalItems}
+        pageSize={10}
+        itemLabel="catatan tamu"
+        onPageChange={setGuestPage}
+      />
 
       {/* Modal Lapor Tamu */}
       <Modal

@@ -3,7 +3,7 @@ import { ArrowLeft, Megaphone, Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiJson } from '../lib/firebase.ts';
 import { formatDateTimeId } from '../lib/format.ts';
 import { AnnouncementsSkeleton } from './Skeletons.tsx';
-import { ConfirmDialog, EmptyState } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, PaginationBar, usePagination } from './UIPrimitives.tsx';
 
 interface AnnouncementItem {
   id: string;
@@ -16,6 +16,13 @@ interface AnnouncementItem {
 
 export const AnnouncementsView: React.FC<{ role: string }> = ({ role }) => {
   const [list, setList] = useState<AnnouncementItem[]>([]);
+  const {
+    page: annPage,
+    setPage: setAnnPage,
+    totalPages: annTotalPages,
+    totalItems: annTotalItems,
+    pageItems: pagedAnnouncements,
+  } = usePagination(list, 10);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -274,7 +281,7 @@ export const AnnouncementsView: React.FC<{ role: string }> = ({ role }) => {
         />
       ) : (
         <div className="space-y-4">
-          {list.map((item) => (
+          {pagedAnnouncements.map((item) => (
             <article
               key={item.id}
               className="rukunin-card-interactive rukunin-card-info rukunin-motif-community rounded-2xl border bg-white p-5"
@@ -313,6 +320,14 @@ export const AnnouncementsView: React.FC<{ role: string }> = ({ role }) => {
               <p className="mt-2 text-sm text-[#475569] leading-relaxed whitespace-pre-line">{item.body}</p>
             </article>
           ))}
+          <PaginationBar
+            page={annPage}
+            totalPages={annTotalPages}
+            totalItems={annTotalItems}
+            pageSize={10}
+            itemLabel="pengumuman"
+            onPageChange={setAnnPage}
+          />
         </div>
       )}
 

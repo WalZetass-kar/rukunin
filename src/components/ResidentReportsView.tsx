@@ -15,7 +15,7 @@ import { apiJson } from '../lib/firebase.ts';
 import { formatDateTimeId } from '../lib/format.ts';
 import { uploadImageAndGetUrl } from '../lib/image.ts';
 import { HouseLocationPicker, type LatLngPoint } from './HouseLocationPicker.tsx';
-import { ConfirmDialog, EmptyState, FloatingToast, Modal, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal, PaginationBar, StatusLabel, usePagination } from './UIPrimitives.tsx';
 
 export interface ResidentReportItem {
   id: string;
@@ -123,6 +123,18 @@ export const ResidentReportsView: React.FC<{
       );
     });
   }, [reports, search, statusFilter]);
+
+  const {
+    page: reportPage,
+    setPage: setReportPage,
+    totalPages: reportTotalPages,
+    totalItems: reportTotalItems,
+    pageItems: pagedReports,
+  } = usePagination(filtered, 10);
+
+  useEffect(() => {
+    setReportPage(1);
+  }, [search, statusFilter, setReportPage]);
 
   const handleUploadPhoto = async (file: File, target: 'report' | 'resolution') => {
     setUploadingPhoto(true);
@@ -309,7 +321,7 @@ export const ResidentReportsView: React.FC<{
             description="Jika ada lampu jalan padam, selokan tersumbat, atau masalah fasilitas RT, laporkan langsung di sini."
           />
         ) : (
-          filtered.map((item, idx) => (
+          pagedReports.map((item, idx) => (
             <article
               key={item.id}
               style={{ ['--item-idx' as string]: idx }}
@@ -442,6 +454,15 @@ export const ResidentReportsView: React.FC<{
           ))
         )}
       </div>
+
+      <PaginationBar
+        page={reportPage}
+        totalPages={reportTotalPages}
+        totalItems={reportTotalItems}
+        pageSize={10}
+        itemLabel="laporan"
+        onPageChange={setReportPage}
+      />
 
       {/* Modal Buat Laporan */}
       <Modal

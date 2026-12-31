@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { apiJson } from '../lib/firebase.ts';
 import { formatDateId, formatDateTimeId } from '../lib/format.ts';
-import { ConfirmDialog, EmptyState, FloatingToast, Modal, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal, PaginationBar, StatusLabel, usePagination } from './UIPrimitives.tsx';
 import { SignatureModal } from './SignatureManager.tsx';
 
 export interface LetterItem {
@@ -129,6 +129,18 @@ export const LettersView: React.FC<{
       );
     });
   }, [letters, search, statusFilter]);
+
+  const {
+    page: letterPage,
+    setPage: setLetterPage,
+    totalPages: letterTotalPages,
+    totalItems: letterTotalItems,
+    pageItems: pagedLetters,
+  } = usePagination(filtered, 10);
+
+  useEffect(() => {
+    setLetterPage(1);
+  }, [search, statusFilter, setLetterPage]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -656,7 +668,7 @@ export const LettersView: React.FC<{
             description="Klik tombol Ajukan Surat Baru untuk membuat surat keterangan domisili, pengantar KTP/KK, SKTM, atau surat lainnya."
           />
         ) : (
-          filtered.map((item, idx) => (
+          pagedLetters.map((item, idx) => (
             <div
               key={item.id}
               style={{ ['--item-idx' as string]: idx }}
@@ -765,6 +777,15 @@ export const LettersView: React.FC<{
           ))
         )}
       </div>
+
+      <PaginationBar
+        page={letterPage}
+        totalPages={letterTotalPages}
+        totalItems={letterTotalItems}
+        pageSize={10}
+        itemLabel="pengajuan surat"
+        onPageChange={setLetterPage}
+      />
 
       {/* Printable Official Letter View (Rendered when user prints from preview) */}
       {printTarget && (

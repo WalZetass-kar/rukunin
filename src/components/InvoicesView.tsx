@@ -3,7 +3,7 @@ import { ArrowLeft, FilePlus2, MessageCircle, Pencil, Search, SlidersHorizontal,
 import { apiJson } from '../lib/firebase.ts';
 import { formatDateId } from '../lib/format.ts';
 import { TablePageSkeleton } from './Skeletons.tsx';
-import { ConfirmDialog, EmptyState, FloatingToast, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal, MoneyDisplay, PaginationBar, StatusLabel, usePagination } from './UIPrimitives.tsx';
 
 interface FeeTypeItem {
   id: string;
@@ -279,6 +279,18 @@ export const InvoicesView: React.FC<{ role: string }> = ({ role }) => {
       );
     });
   }, [invoices, statusFilter, periodFilter, search]);
+
+  const {
+    page: invPage,
+    setPage: setInvPage,
+    totalPages: invTotalPages,
+    totalItems: invTotalItems,
+    pageItems: pagedInvoices,
+  } = usePagination(filtered, 10);
+
+  useEffect(() => {
+    setInvPage(1);
+  }, [statusFilter, periodFilter, search, setInvPage]);
 
   const openFilterModal = () => {
     setDraftStatus(statusFilter);
@@ -726,7 +738,7 @@ export const InvoicesView: React.FC<{ role: string }> = ({ role }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((inv) => (
+                  {pagedInvoices.map((inv) => (
                     <tr key={inv.id}>
                       <td className="font-semibold text-[#173C35] whitespace-nowrap">{inv.houseCode}</td>
                       <td>
@@ -799,7 +811,7 @@ export const InvoicesView: React.FC<{ role: string }> = ({ role }) => {
           </div>
 
           <div className="md:hidden space-y-3">
-            {filtered.map((inv) => (
+            {pagedInvoices.map((inv) => (
               <div key={inv.id} className="rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -861,6 +873,15 @@ export const InvoicesView: React.FC<{ role: string }> = ({ role }) => {
               </div>
             ))}
           </div>
+
+          <PaginationBar
+            page={invPage}
+            totalPages={invTotalPages}
+            totalItems={invTotalItems}
+            pageSize={10}
+            itemLabel="tagihan"
+            onPageChange={setInvPage}
+          />
         </>
       )}
 

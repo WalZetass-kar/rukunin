@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { apiJson } from '../lib/firebase.ts';
 import { formatDateTimeId } from '../lib/format.ts';
-import { ConfirmDialog, EmptyState, FloatingToast, Modal, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal, PaginationBar, StatusLabel, usePagination } from './UIPrimitives.tsx';
 
 export interface InventoryAssetItem {
   id: string;
@@ -54,6 +54,20 @@ export const InventoryView: React.FC<{
   const canManage = role === 'rt_chair' || role === 'treasurer' || role === 'staff';
   const [assets, setAssets] = useState<InventoryAssetItem[]>([]);
   const [loans, setLoans] = useState<InventoryLoanItem[]>([]);
+  const {
+    page: assetPage,
+    setPage: setAssetPage,
+    totalPages: assetTotalPages,
+    totalItems: assetTotalItems,
+    pageItems: pagedAssets,
+  } = usePagination(assets, 10);
+  const {
+    page: loanPage,
+    setPage: setLoanPage,
+    totalPages: loanTotalPages,
+    totalItems: loanTotalItems,
+    pageItems: pagedLoans,
+  } = usePagination(loans, 10);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [subTab, setSubTab] = useState<'assets' | 'loans'>('assets');
@@ -290,8 +304,9 @@ export const InventoryView: React.FC<{
             description="Tambahkan daftar tenda, kursi, sound system, gerobak, atau peralatan RT lainnya."
           />
         ) : (
-          <div key="inv-assets" className="rukunin-panel-swap grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {assets.map((asset, idx) => (
+          <div key="inv-assets" className="rukunin-panel-swap space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {pagedAssets.map((asset, idx) => (
               <div
                 key={asset.id}
                 style={{ ['--item-idx' as string]: idx }}
@@ -349,6 +364,15 @@ export const InventoryView: React.FC<{
                 </div>
               </div>
             ))}
+            </div>
+            <PaginationBar
+              page={assetPage}
+              totalPages={assetTotalPages}
+              totalItems={assetTotalItems}
+              pageSize={10}
+              itemLabel="barang inventaris"
+              onPageChange={setAssetPage}
+            />
           </div>
         )
       ) : loans.length === 0 ? (
@@ -359,7 +383,7 @@ export const InventoryView: React.FC<{
         />
       ) : (
         <div key="inv-loans" className="rukunin-panel-swap space-y-3">
-          {loans.map((loan, idx) => (
+          {pagedLoans.map((loan, idx) => (
             <div
               key={loan.id}
               style={{ ['--item-idx' as string]: idx }}
@@ -442,6 +466,14 @@ export const InventoryView: React.FC<{
               )}
             </div>
           ))}
+          <PaginationBar
+            page={loanPage}
+            totalPages={loanTotalPages}
+            totalItems={loanTotalItems}
+            pageSize={10}
+            itemLabel="riwayat peminjaman"
+            onPageChange={setLoanPage}
+          />
         </div>
       )}
 

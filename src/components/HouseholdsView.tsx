@@ -3,7 +3,7 @@ import { ArrowLeft, ExternalLink, Home, MapPin, Pencil, Plus, Search, SlidersHor
 import { apiJson } from '../lib/firebase.ts';
 import { OCCUPANCY_LABELS } from '../lib/format.ts';
 import { TablePageSkeleton } from './Skeletons.tsx';
-import { ConfirmDialog, EmptyState, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, Modal, MoneyDisplay, PaginationBar, StatusLabel, usePagination } from './UIPrimitives.tsx';
 import {
   HouseLocationPicker,
   HousesOverviewMap,
@@ -297,6 +297,18 @@ export const HouseholdsView: React.FC = () => {
       );
     });
   }, [households, search, statusFilter, arrearsFilter]);
+
+  const {
+    page: housePage,
+    setPage: setHousePage,
+    totalPages: houseTotalPages,
+    totalItems: houseTotalItems,
+    pageItems: pagedHouseholds,
+  } = usePagination(filtered, 10);
+
+  useEffect(() => {
+    setHousePage(1);
+  }, [search, statusFilter, arrearsFilter, setHousePage]);
 
   const openFilterModal = () => {
     setDraftStatus(statusFilter);
@@ -960,7 +972,7 @@ export const HouseholdsView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((h) => {
+                  {pagedHouseholds.map((h) => {
                     const primary = h.residents.find((r) => r.isPrimaryPayer) ?? h.residents[0];
                     return (
                       <tr key={h.id}>
@@ -1034,7 +1046,7 @@ export const HouseholdsView: React.FC = () => {
           </div>
 
           <div className="md:hidden space-y-3">
-            {filtered.map((h) => {
+            {pagedHouseholds.map((h) => {
               const primary = h.residents.find((r) => r.isPrimaryPayer) ?? h.residents[0];
               return (
                 <div
@@ -1100,6 +1112,15 @@ export const HouseholdsView: React.FC = () => {
               );
             })}
           </div>
+
+          <PaginationBar
+            page={housePage}
+            totalPages={houseTotalPages}
+            totalItems={houseTotalItems}
+            pageSize={10}
+            itemLabel="rumah / warga"
+            onPageChange={setHousePage}
+          />
         </>
       )}
         </>

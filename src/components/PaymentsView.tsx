@@ -4,7 +4,7 @@ import { apiJson } from '../lib/firebase.ts';
 import { CHANNEL_LABELS, formatDateTimeId } from '../lib/format.ts';
 import { QrisSettingsCard } from './QrisSettingsCard.tsx';
 import { TablePageSkeleton } from './Skeletons.tsx';
-import { ConfirmDialog, EmptyState, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, Modal, MoneyDisplay, PaginationBar, StatusLabel, usePagination } from './UIPrimitives.tsx';
 
 const PAYMENT_STATUS_OPTIONS = [
   { id: 'all', label: 'Semua Status' },
@@ -151,6 +151,18 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
       );
     });
   }, [payments, statusFilter, channelFilter, search]);
+
+  const {
+    page: payPage,
+    setPage: setPayPage,
+    totalPages: payTotalPages,
+    totalItems: payTotalItems,
+    pageItems: pagedPayments,
+  } = usePagination(filteredPayments, 10);
+
+  useEffect(() => {
+    setPayPage(1);
+  }, [statusFilter, channelFilter, search, setPayPage]);
 
   const openFilterModal = () => {
     setDraftStatus(statusFilter);
@@ -576,7 +588,7 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredPayments.map((pmt) => (
+                  {pagedPayments.map((pmt) => (
                     <tr key={pmt.id}>
                       <td className="font-semibold text-[#173C35] whitespace-nowrap">{pmt.houseCode}</td>
                       <td>
@@ -663,7 +675,7 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
           </div>
 
           <div className="md:hidden space-y-3">
-            {filteredPayments.map((pmt) => (
+            {pagedPayments.map((pmt) => (
               <div
                 key={pmt.id}
                 className="rukunin-card-interactive rukunin-card-finance rukunin-motif-finance rounded-2xl border bg-white p-4 sm:p-5"
@@ -767,6 +779,15 @@ export const PaymentsView: React.FC<{ role: string }> = ({ role }) => {
               </div>
             ))}
           </div>
+
+          <PaginationBar
+            page={payPage}
+            totalPages={payTotalPages}
+            totalItems={payTotalItems}
+            pageSize={10}
+            itemLabel="pembayaran"
+            onPageChange={setPayPage}
+          />
         </>
       )}
 

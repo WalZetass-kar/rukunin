@@ -14,7 +14,7 @@ import {
 import { apiJson } from '../lib/firebase.ts';
 import { ACCOUNT_TYPE_LABELS, formatDateId, formatDateTimeId } from '../lib/format.ts';
 import { TablePageSkeleton } from './Skeletons.tsx';
-import { ConfirmDialog, EmptyState, FloatingToast, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
+import { ConfirmDialog, EmptyState, FloatingToast, Modal, MoneyDisplay, PaginationBar, StatusLabel, usePagination } from './UIPrimitives.tsx';
 
 export type LedgerSubTab = 'expenses' | 'ledger' | 'accounts' | 'income' | 'record_expense';
 
@@ -185,6 +185,27 @@ export const LedgerExpensesView: React.FC<{
         (accountFilter === 'all' || e.cashAccountId === accountFilter),
     );
   }, [entries, accountFilter]);
+
+  const {
+    page: expPage,
+    setPage: setExpPage,
+    totalPages: expTotalPages,
+    totalItems: expTotalItems,
+    pageItems: pagedExpenses,
+  } = usePagination(filteredExpenses, 10);
+
+  const {
+    page: entryPage,
+    setPage: setEntryPage,
+    totalPages: entryTotalPages,
+    totalItems: entryTotalItems,
+    pageItems: pagedEntries,
+  } = usePagination(filteredEntries, 10);
+
+  useEffect(() => {
+    setExpPage(1);
+    setEntryPage(1);
+  }, [accountFilter, expenseStatusFilter, setExpPage, setEntryPage]);
 
   const openFilterModal = () => {
     setDraftAccountFilter(accountFilter);
@@ -1179,7 +1200,7 @@ export const LedgerExpensesView: React.FC<{
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredExpenses.map((exp) => (
+                      {pagedExpenses.map((exp) => (
                         <tr key={exp.id}>
                           <td className="text-xs text-[#52605A] whitespace-nowrap tabular-nums">
                             {formatDateId(exp.expenseDate)}
@@ -1222,7 +1243,7 @@ export const LedgerExpensesView: React.FC<{
               </div>
 
               <div className="md:hidden space-y-3">
-                {filteredExpenses.map((exp) => (
+                {pagedExpenses.map((exp) => (
                   <div
                     key={exp.id}
                     className="rounded-xl border border-[#E2E8F0] bg-white p-4 hover:border-[#CBD5E1] transition-colors"
@@ -1266,6 +1287,15 @@ export const LedgerExpensesView: React.FC<{
                   </div>
                 ))}
               </div>
+
+              <PaginationBar
+                page={expPage}
+                totalPages={expTotalPages}
+                totalItems={expTotalItems}
+                pageSize={10}
+                itemLabel="pengeluaran"
+                onPageChange={setExpPage}
+              />
             </>
           );
           })()
@@ -1288,7 +1318,7 @@ export const LedgerExpensesView: React.FC<{
                 </tr>
               </thead>
               <tbody>
-                {filteredEntries.map((entry) => (
+                {pagedEntries.map((entry) => (
                   <tr key={entry.id}>
                     <td className="text-xs text-[#52605A] whitespace-nowrap tabular-nums">
                       {formatDateTimeId(entry.postedAt)}
@@ -1309,6 +1339,14 @@ export const LedgerExpensesView: React.FC<{
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            page={entryPage}
+            totalPages={entryTotalPages}
+            totalItems={entryTotalItems}
+            pageSize={10}
+            itemLabel="mutasi kas"
+            onPageChange={setEntryPage}
+          />
         </div>
       )}
 
