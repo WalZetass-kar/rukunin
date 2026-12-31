@@ -48,6 +48,7 @@ import { PollsView } from './PollsView.tsx';
 import { InventoryView } from './InventoryView.tsx';
 import { NotificationBell } from './NotificationBell.tsx';
 import { QuickActionFab } from './QuickActionFab.tsx';
+import { DynamicQrisCard } from './DynamicQrisCard.tsx';
 import { SiagaWorkspace } from './siaga/SiagaWorkspace.tsx';
 import type { SiagaSubTab } from './siaga/types.ts';
 import { getClientSosWindowStatus } from './siaga/types.ts';
@@ -142,6 +143,7 @@ interface ResidentPortalData {
   paymentSettings?: {
     qrisImageUrl: string | null;
     qrisLabel: string | null;
+    qrisPayload?: string | null;
     bankAccountInfo: string | null;
   };
   feeTypes?: Array<{
@@ -366,7 +368,11 @@ export const ResidentPortal: React.FC<{
     );
     setPayingInvoices(targetInvoices);
     setPayAmount(String(totalRemaining));
-    setPayChannel(data?.paymentSettings?.qrisImageUrl ? 'qris_manual' : 'bank_transfer');
+    setPayChannel(
+      data?.paymentSettings?.qrisPayload || data?.paymentSettings?.qrisImageUrl
+        ? 'qris_manual'
+        : 'bank_transfer',
+    );
     setPayRef('');
     setPayProof('');
     setPayProofImage(null);
@@ -1859,39 +1865,15 @@ export const ResidentPortal: React.FC<{
           </div>
 
           {payChannel === 'qris_manual' && (
-            data?.paymentSettings?.qrisImageUrl ? (
-              <div className="rounded-xl border border-[#BBF7D0] bg-[#F0FDF4]/70 p-4 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[#173C35]/10 text-[#173C35] flex items-center justify-center shrink-0">
-                      <QrCode className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#1E293B] truncate">
-                        {data.paymentSettings.qrisLabel || 'QRIS Kas RT'}
-                      </p>
-                      <p className="text-[11px] text-[#475569]">
-                        Scan lewat DANA, GoPay, OVO, ShopeePay, atau m-Banking
-                      </p>
-                    </div>
-                  </div>
-                  <a
-                    href={data.paymentSettings.qrisImageUrl}
-                    download="qris-iuran-rt.jpg"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#173C35] hover:bg-[#F8FAFC] shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Simpan QR
-                  </a>
-                </div>
-
-                <div className="flex justify-center">
-                  <img
-                    src={data.paymentSettings.qrisImageUrl}
-                    alt={data.paymentSettings.qrisLabel || 'Kode QRIS RT'}
-                    className="max-h-64 w-auto rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-sm object-contain"
-                  />
-                </div>
+            data?.paymentSettings?.qrisPayload || data?.paymentSettings?.qrisImageUrl ? (
+              <div className="space-y-3">
+                <DynamicQrisCard
+                  qrisPayload={data.paymentSettings.qrisPayload}
+                  qrisImageUrl={data.paymentSettings.qrisImageUrl}
+                  qrisLabel={data.paymentSettings.qrisLabel}
+                  amountRupiah={Number(payAmount) || 0}
+                  bankAccountInfo={data.paymentSettings.bankAccountInfo}
+                />
 
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2">
                   <div>
@@ -1903,18 +1885,12 @@ export const ResidentPortal: React.FC<{
                   <button
                     type="button"
                     onClick={() => void handleCopyPayValue('amount', String(Math.round(Number(payAmount) || 0)))}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-semibold text-[#173C35] hover:bg-[#E2E8F0]/50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-semibold text-[#173C35] hover:bg-[#E2E8F0]/50 cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     {copiedPayField === 'amount' ? 'Tersalin!' : 'Salin Nominal'}
                   </button>
                 </div>
-
-                {data.paymentSettings.bankAccountInfo && (
-                  <p className="text-[11px] text-[#475569]">
-                    Alternatif rekening: <span className="font-medium text-[#1E293B]">{data.paymentSettings.bankAccountInfo}</span>
-                  </p>
-                )}
               </div>
             ) : (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1">

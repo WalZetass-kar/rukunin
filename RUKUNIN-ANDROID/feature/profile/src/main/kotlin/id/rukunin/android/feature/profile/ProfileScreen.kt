@@ -7,7 +7,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,9 +20,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
@@ -40,14 +48,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.rukunin.android.core.common.QrisDynamicConverter
 import id.rukunin.android.core.designsystem.components.DataUrlImage
 import id.rukunin.android.core.designsystem.components.ImageDataUrlCodec
+import id.rukunin.android.core.designsystem.components.QrisBitmapHelper
 import id.rukunin.android.core.designsystem.components.RukuninCard
 import id.rukunin.android.core.designsystem.components.RukuninMenuListItem
 import id.rukunin.android.core.designsystem.components.RukuninPrimaryButton
@@ -369,8 +382,27 @@ fun QrisSettingsContent(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            ImageDataUrlCodec.encodeUriToDataUrl(context, uri)?.let(viewModel::updateQrisImage)
+            val encoded = ImageDataUrlCodec.encodeUriToDataUrl(context, uri)
+            val decoded = QrisBitmapHelper.decodeQrisFromUri(context, uri)
+            if (encoded != null) {
+                viewModel.updateQrisFromDecodedUpload(encoded, decoded)
+            }
         }
+    }
+
+    val payloadInfo = remember(state.qrisPayload) {
+        val raw = state.qrisPayload.trim()
+        if (raw.isEmpty()) null else QrisDynamicConverter.validate(raw)
+    }
+    val previewDynamicPayload = remember(state.qrisPayload, payloadInfo?.valid) {
+        if (payloadInfo?.valid == true) {
+            QrisDynamicConverter.generateDynamic(state.qrisPayload, 50_000L)
+        } else {
+            null
+        }
+    }
+    val previewQrBitmap = remember(previewDynamicPayload) {
+        previewDynamicPayload?.let { QrisBitmapHelper.renderQrBitmap(it, 480) }
     }
 
     LaunchedEffect(session.user.id, active.tenantId) {
@@ -396,27 +428,94 @@ fun QrisSettingsContent(
         }
 
         RukuninCard {
-            Text("QRIS & Rekening Bank RT", style = MaterialTheme.typography.titleMedium)
+            Text("QRIS Dinamis & Rekening Bank RT", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Gambar QRIS dan rekening akan tampil otomatis di layar pembayaran setiap warga.",
+                "Unggah gambar QRIS statis RT (DANA Bisnis, GoPay Merchant, BRI, BCA, dll.) — RuangRT otomatis mengonversinya menjadi QRIS Dinamis agar nominal iuran warga langsung terisi otomatis saat di-scan.",
                 style = MaterialTheme.typography.labelSmall,
                 color = RukuninColors.MutedSlate,
             )
             Spacer(Modifier.height(12.dp))
-            if (!state.qrisImageUrl.isNullOrBlank()) {
+
+            if (payloadInfo?.valid == true) {
+                RukuninStatusChip(
+                    label = "QRIS Dinamis Aktif · ${payloadInfo.merchantName ?: "Merchant Valid"}",
+                    icon = Icons.Rounded.CheckCircle,
+                    containerColor = RukuninColors.PrimaryTint,
+                    contentColor = RukuninColors.ForestGreen,
+                )
+                Spacer(Modifier.height(10.dp))
+                if (previewQrBitmap != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White, RoundedCornerShape(16.dp))
+                            .border(1.dp, RukuninColors.HairlineBorder, RoundedCornerShape(16.dp))
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Pratinjau QRIS Dinamis (Contoh Rp50.000)",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = RukuninColors.ForestGreen,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Image(
+                            bitmap = previewQrBitmap.asImageBitmap(),
+                            contentDescription = "Pratinjau QRIS Dinamis",
+                            modifier = Modifier.size(200.dp),
+                        )
+                        payloadInfo.nmid?.let { nmid ->
+                            Spacer(Modifier.height(4.dp))
+                            Text("NMID: $nmid", style = MaterialTheme.typography.labelSmall, color = RukuninColors.MutedSlate)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+            } else if (!state.qrisImageUrl.isNullOrBlank()) {
                 DataUrlImage(dataUrl = state.qrisImageUrl, contentDescription = "QRIS RT", height = 220.dp)
                 Spacer(Modifier.height(10.dp))
             }
+
+            if (payloadInfo != null && !payloadInfo.valid) {
+                RukuninCard(borderColor = RukuninColors.EmergencyRed, containerColor = RukuninColors.EmergencyTint) {
+                    Text(
+                        "Payload QRIS tidak valid: ${payloadInfo.error ?: "Periksa kembali format EMVCo."}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = RukuninColors.EmergencyRedDark,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
             RukuninSecondaryButton(
-                text = if (state.qrisImageUrl.isNullOrBlank()) "Upload Gambar QRIS (DANA/Bisnis)" else "Ganti Gambar QRIS",
+                text = if (state.qrisImageUrl.isNullOrBlank()) "Upload Gambar QRIS (Auto-Dinamis)" else "Ganti Gambar QRIS",
                 leadingIcon = Icons.Rounded.CloudUpload,
                 onClick = { qrisPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )
             Spacer(Modifier.height(10.dp))
-            RukuninTextField(value = state.qrisLabel, onValueChange = viewModel::updateQrisLabel, label = "Label / Nama Merchant QRIS", placeholder = "Contoh: Kas RT 05 Taman Harmoni")
+            RukuninTextField(
+                value = state.qrisLabel,
+                onValueChange = viewModel::updateQrisLabel,
+                label = "Label / Nama Merchant QRIS",
+                placeholder = "Contoh: QRIS Kas RT 01 Perumahan Indah Sari",
+            )
             Spacer(Modifier.height(10.dp))
-            RukuninTextField(value = state.bankAccountInfo, onValueChange = viewModel::updateBankInfo, label = "Info Rekening Bank RT", placeholder = "Contoh: BCA 1234567890 a.n. Bendahara RT 05", singleLine = false)
+            RukuninTextField(
+                value = state.qrisPayload,
+                onValueChange = viewModel::updateQrisPayload,
+                label = "Kode Payload QRIS Statis (Otomatis / Opsional)",
+                placeholder = "Otomatis terisi saat upload gambar QRIS yang jelas, atau tempel string EMVCo 000201...",
+                singleLine = false,
+            )
+            Spacer(Modifier.height(10.dp))
+            RukuninTextField(
+                value = state.bankAccountInfo,
+                onValueChange = viewModel::updateBankInfo,
+                label = "Info Rekening Bank RT",
+                placeholder = "Contoh: BRI 1234-01-000123-53-1 a.n. Kas RT 01",
+                singleLine = false,
+            )
             Spacer(Modifier.height(14.dp))
             RukuninPrimaryButton(
                 text = "Simpan Kanal Pembayaran RT",

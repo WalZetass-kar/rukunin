@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import id.rukunin.android.core.common.AppResult
+import id.rukunin.android.core.common.QrisDynamicConverter
 import id.rukunin.android.core.location.LocationTracker
 import id.rukunin.android.domain.model.PaymentSettings
 import id.rukunin.android.domain.model.UserRole
@@ -21,6 +22,7 @@ data class ProfileUiState(
     val phone: String = "",
     val qrisImageUrl: String? = null,
     val qrisLabel: String = "",
+    val qrisPayload: String = "",
     val bankAccountInfo: String = "",
     val houseLatitude: Double? = null,
     val houseLongitude: Double? = null,
@@ -72,6 +74,7 @@ class ProfileViewModel @Inject constructor(
             it.copy(
                 qrisImageUrl = s.qrisImageUrl,
                 qrisLabel = s.qrisLabel.orEmpty(),
+                qrisPayload = s.qrisPayload.orEmpty(),
                 bankAccountInfo = s.bankAccountInfo.orEmpty(),
             )
         }
@@ -80,7 +83,27 @@ class ProfileViewModel @Inject constructor(
     fun updateFullName(v: String) = _uiState.update { it.copy(fullName = v, errorMessage = null, message = null) }
     fun updatePhone(v: String) = _uiState.update { it.copy(phone = v, errorMessage = null, message = null) }
     fun updateQrisImage(dataUrl: String) = _uiState.update { it.copy(qrisImageUrl = dataUrl, errorMessage = null) }
+    fun updateQrisFromDecodedUpload(dataUrl: String, decoded: QrisDynamicConverter.NormalizedQris?) {
+        _uiState.update { cur ->
+            if (decoded != null) {
+                cur.copy(
+                    qrisImageUrl = dataUrl,
+                    qrisPayload = decoded.payload,
+                    qrisLabel = cur.qrisLabel.ifBlank { decoded.info.merchantName.orEmpty() },
+                    errorMessage = null,
+                    message = "QRIS Dinamis aktif otomatis! Merchant: ${decoded.info.merchantName ?: "Valid"}. Klik Simpan.",
+                )
+            } else {
+                cur.copy(
+                    qrisImageUrl = dataUrl,
+                    errorMessage = null,
+                    message = "Gambar QRIS terunggah sebagai statis. Untuk nominal otomatis (dinamis), unggah gambar lebih tajam atau tempel payload QRIS.",
+                )
+            }
+        }
+    }
     fun updateQrisLabel(v: String) = _uiState.update { it.copy(qrisLabel = v, errorMessage = null) }
+    fun updateQrisPayload(v: String) = _uiState.update { it.copy(qrisPayload = v, errorMessage = null) }
     fun updateBankInfo(v: String) = _uiState.update { it.copy(bankAccountInfo = v, errorMessage = null) }
 
     fun saveProfile(onDone: () -> Unit) {
@@ -103,6 +126,17 @@ class ProfileViewModel @Inject constructor(
 
     fun savePaymentSettings() {
         val s = _uiState.value
+        val rawPayload = s.qrisPayload.trim()
+        val normalizedPayload = if (rawPayload.isNotEmpty()) {
+            QrisDynamicConverter.normalizeStatic(rawPayload)?.payload ?: run {
+                _uiState.update {
+                    it.copy(errorMessage = "Kode payload QRIS tidak valid. Periksa kembali atau kosongkan untuk mode statis.")
+                }
+                return
+            }
+        } else {
+            null
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, errorMessage = null, message = null) }
             when (
@@ -110,11 +144,17 @@ class ProfileViewModel @Inject constructor(
                     qrisImageUrl = s.qrisImageUrl,
                     qrisLabel = s.qrisLabel.trim().ifEmpty { null },
                     bankAccountInfo = s.bankAccountInfo.trim().ifEmpty { null },
+                    qrisPayload = normalizedPayload,
                 )
             ) {
                 is AppResult.Success -> {
                     applySettings(res.data)
-                    _uiState.update { it.copy(isSaving = false, message = "Pengaturan QRIS & rekening RT disimpan.") }
+                    val msg = if (!res.data.qrisPayload.isNullOrBlank()) {
+                        "Pengaturan QRIS Dinamis & rekening RT berhasil disimpan!"
+                    } else {
+                        "Pengaturan QRIS & rekening RT disimpan."
+                    }
+                    _uiState.update { it.copy(isSaving = false, message = msg) }
                 }
                 is AppResult.Failure -> _uiState.update { it.copy(isSaving = false, errorMessage = res.error.message) }
             }

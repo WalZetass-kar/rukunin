@@ -53,6 +53,7 @@ import { hashPassword, signLocalToken, verifyPassword } from './localAuth.ts';
 import { siagaRouter } from './siagaRoutes.ts';
 import { broadcastToSiagaTenant } from './siagaWs.ts';
 import { newsRouter } from './newsRoutes.ts';
+import { generateDynamicQris, normalizeStaticQris } from '../lib/qris.ts';
 import { platformRouter } from './platformRoutes.ts';
 import { platformAndroidAppRouter, publicAndroidAppRouter } from './androidAppRoutes.ts';
 import { letterRouter, publicLetterVerifyRouter } from './letterRoutes.ts';
@@ -512,6 +513,7 @@ apiRouter.get('/auth/me', requireAuth, async (req: AuthRequest, res) => {
         expenseApprovalThreshold: tenants.expenseApprovalThreshold,
         qrisImageUrl: tenants.qrisImageUrl,
         qrisLabel: tenants.qrisLabel,
+        qrisPayload: tenants.qrisPayload,
         bankAccountInfo: tenants.bankAccountInfo,
         logoUrl: tenants.logoUrl,
       })
@@ -801,6 +803,7 @@ apiRouter.get(
         .select({
           qrisImageUrl: tenants.qrisImageUrl,
           qrisLabel: tenants.qrisLabel,
+          qrisPayload: tenants.qrisPayload,
           bankAccountInfo: tenants.bankAccountInfo,
         })
         .from(tenants)
@@ -808,7 +811,7 @@ apiRouter.get(
         .limit(1);
 
       res.json({
-        paymentSettings: row ?? { qrisImageUrl: null, qrisLabel: null, bankAccountInfo: null },
+        paymentSettings: row ?? { qrisImageUrl: null, qrisLabel: null, qrisPayload: null, bankAccountInfo: null },
       });
     } catch (error) {
       handleError(res, error, 'Gagal memuat pengaturan QRIS & pembayaran RT.');
@@ -823,7 +826,7 @@ apiRouter.patch(
   async (req: AuthRequest, res) => {
     try {
       const ctx = req.tenantContext!;
-      const { qrisImageUrl, qrisLabel, bankAccountInfo } = req.body ?? {};
+      const { qrisImageUrl, qrisLabel, qrisPayload, bankAccountInfo } = req.body ?? {};
 
       let nextQrisImageUrl: string | null | undefined = undefined;
       if (qrisImageUrl === null || qrisImageUrl === '') {
@@ -840,12 +843,35 @@ apiRouter.patch(
         nextQrisImageUrl = safe;
       }
 
+      let nextQrisPayload: string | null | undefined = undefined;
+      let detectedMerchantName: string | null = null;
+      if (qrisPayload === null || qrisPayload === '') {
+        nextQrisPayload = null;
+      } else if (typeof qrisPayload === 'string') {
+        const normalized = normalizeStaticQris(qrisPayload);
+        if (!normalized) {
+          throw new DomainError(
+            400,
+            'INVALID_QRIS_PAYLOAD',
+            'Kode string QRIS tidak valid atau checksum CRC-16 tidak sesuai standar EMVCo QRIS Indonesia.',
+          );
+        }
+        nextQrisPayload = normalized.payload;
+        detectedMerchantName = normalized.info.merchantName;
+      }
+
       const updates: Partial<typeof tenants.$inferInsert> = {};
       if (nextQrisImageUrl !== undefined) updates.qrisImageUrl = nextQrisImageUrl;
+      if (nextQrisPayload !== undefined) updates.qrisPayload = nextQrisPayload;
       if (typeof qrisLabel === 'string') {
-        updates.qrisLabel = qrisLabel.trim() ? qrisLabel.trim().slice(0, 120) : null;
+        const trimmedLabel = qrisLabel.trim();
+        updates.qrisLabel = trimmedLabel
+          ? trimmedLabel.slice(0, 120)
+          : detectedMerchantName
+            ? detectedMerchantName.slice(0, 120)
+            : null;
       } else if (qrisLabel === null) {
-        updates.qrisLabel = null;
+        updates.qrisLabel = detectedMerchantName ? detectedMerchantName.slice(0, 120) : null;
       }
       if (typeof bankAccountInfo === 'string') {
         updates.bankAccountInfo = bankAccountInfo.trim() ? bankAccountInfo.trim().slice(0, 500) : null;
@@ -860,6 +886,7 @@ apiRouter.patch(
         .returning({
           qrisImageUrl: tenants.qrisImageUrl,
           qrisLabel: tenants.qrisLabel,
+          qrisPayload: tenants.qrisPayload,
           bankAccountInfo: tenants.bankAccountInfo,
         });
 
@@ -871,6 +898,7 @@ apiRouter.patch(
         entityId: ctx.tenantId,
         afterData: {
           hasQris: Boolean(updated?.qrisImageUrl),
+          hasDynamicQris: Boolean(updated?.qrisPayload),
           qrisLabel: updated?.qrisLabel ?? null,
           hasBankInfo: Boolean(updated?.bankAccountInfo),
         },
@@ -879,6 +907,52 @@ apiRouter.patch(
       res.json({ paymentSettings: updated });
     } catch (error) {
       handleError(res, error, 'Gagal menyimpan pengaturan QRIS & pembayaran RT.');
+    }
+  },
+);
+
+apiRouter.get(
+  '/tenant/qris/dynamic',
+  requireAuth,
+  requireTenantRole(['rt_chair', 'treasurer', 'staff', 'resident']),
+  async (req: AuthRequest, res) => {
+    try {
+      const ctx = req.tenantContext!;
+      const rawAmount = Number(req.query.amount);
+      const amount = Math.round(rawAmount);
+      if (!Number.isFinite(amount) || amount < 1 || amount > 999_999_999) {
+        throw new DomainError(400, 'INVALID_AMOUNT', 'Nominal QRIS dinamis harus berupa angka Rupiah positif.');
+      }
+
+      const [row] = await db
+        .select({
+          qrisPayload: tenants.qrisPayload,
+          qrisLabel: tenants.qrisLabel,
+        })
+        .from(tenants)
+        .where(eq(tenants.id, ctx.tenantId))
+        .limit(1);
+
+      if (!row?.qrisPayload) {
+        throw new DomainError(
+          404,
+          'QRIS_PAYLOAD_NOT_CONFIGURED',
+          'Payload QRIS statis RT belum tersedia untuk konversi dinamis.',
+        );
+      }
+
+      const dynamicPayload = generateDynamicQris(row.qrisPayload, amount);
+      if (!dynamicPayload) {
+        throw new DomainError(400, 'QRIS_CONVERSION_FAILED', 'Gagal mengonversi QRIS statis ke dinamis.');
+      }
+
+      res.json({
+        amount,
+        qrisLabel: row.qrisLabel,
+        dynamicPayload,
+      });
+    } catch (error) {
+      handleError(res, error, 'Gagal membuat QRIS dinamis.');
     }
   },
 );
@@ -2787,6 +2861,7 @@ apiRouter.get(
         .select({
           qrisImageUrl: tenants.qrisImageUrl,
           qrisLabel: tenants.qrisLabel,
+          qrisPayload: tenants.qrisPayload,
           bankAccountInfo: tenants.bankAccountInfo,
           allowPartialPayments: tenants.allowPartialPayments,
         })
@@ -2826,11 +2901,13 @@ apiRouter.get(
           ? {
               qrisImageUrl: tenantPayRow.qrisImageUrl,
               qrisLabel: tenantPayRow.qrisLabel,
+              qrisPayload: tenantPayRow.qrisPayload,
               bankAccountInfo: tenantPayRow.bankAccountInfo,
             }
           : {
               qrisImageUrl: null,
               qrisLabel: null,
+              qrisPayload: null,
               bankAccountInfo: null,
             },
         aggregateFinance: {

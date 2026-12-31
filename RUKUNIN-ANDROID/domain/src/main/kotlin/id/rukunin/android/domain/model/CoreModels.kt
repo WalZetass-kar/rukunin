@@ -93,6 +93,7 @@ data class PaymentSettings(
     val qrisImageUrl: String?,
     val qrisLabel: String?,
     val bankAccountInfo: String?,
+    val qrisPayload: String? = null,
 )
 
 data class ResidentSummary(

@@ -160,6 +160,7 @@ interface PaymentRepository {
         qrisImageUrl: String?,
         qrisLabel: String?,
         bankAccountInfo: String?,
+        qrisPayload: String? = null,
     ): AppResult<PaymentSettings>
 }
 

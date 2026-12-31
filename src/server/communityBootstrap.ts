@@ -217,6 +217,7 @@ export async function ensureCommunityTables(): Promise<void> {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS signature_url TEXT;
       ALTER TABLE letter_requests ADD COLUMN IF NOT EXISTS approved_signature_url TEXT;
       ALTER TABLE tenants ADD COLUMN IF NOT EXISTS logo_url TEXT;
+      ALTER TABLE tenants ADD COLUMN IF NOT EXISTS qris_payload TEXT;
     `);
 
     communityTablesReady = true;

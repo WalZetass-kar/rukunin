@@ -9,6 +9,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,14 +24,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PostAdd
@@ -55,15 +61,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.rukunin.android.core.common.MoneyFormatter
+import id.rukunin.android.core.common.QrisDynamicConverter
 import id.rukunin.android.core.designsystem.components.DataUrlImage
 import id.rukunin.android.core.designsystem.components.FabMenuOption
 import id.rukunin.android.core.designsystem.components.ImageDataUrlCodec
+import id.rukunin.android.core.designsystem.components.QrisBitmapHelper
 import id.rukunin.android.core.designsystem.components.RukuninCard
 import id.rukunin.android.core.designsystem.components.RukuninCircularExpandableFab
 import id.rukunin.android.core.designsystem.components.RukuninListSkeleton
@@ -303,16 +313,102 @@ fun BillingPaymentRoute(
                     }
                 }
 
-                if (!state.paymentSettings.qrisImageUrl.isNullOrBlank() || !state.paymentSettings.bankAccountInfo.isNullOrBlank()) {
-                    RukuninCard {
+                val selectedTotalSenForQris = openInvoices
+                    .filter { it.id in state.selectedInvoiceIds }
+                    .sumOf { maxOf(0L, MoneyFormatter.toSen(it.amount) - MoneyFormatter.toSen(it.paidAmount)) }
+                val fallbackMonthlySen = state.feeTypes.sumOf { MoneyFormatter.toSen(it.amount) }
+                val activeQrisAmountRupiah = (if (selectedTotalSenForQris > 0L) selectedTotalSenForQris else fallbackMonthlySen) / 100L
+                val activeQrisAmountFormatted = MoneyFormatter.formatIdr(
+                    MoneyFormatter.fromSenToDecimalString(activeQrisAmountRupiah * 100L),
+                )
+
+                val qrisPayloadBase = state.paymentSettings.qrisPayload?.trim().orEmpty()
+                val qrisMeta = remember(qrisPayloadBase) {
+                    if (qrisPayloadBase.isNotEmpty()) QrisDynamicConverter.validate(qrisPayloadBase).takeIf { it.valid } else null
+                }
+                val dynamicQrisString = remember(qrisPayloadBase, activeQrisAmountRupiah, qrisMeta) {
+                    if (qrisMeta != null && activeQrisAmountRupiah > 0L) {
+                        QrisDynamicConverter.generateDynamic(qrisPayloadBase, activeQrisAmountRupiah)
+                    } else {
+                        null
+                    }
+                }
+                val dynamicQrisBitmap = remember(dynamicQrisString) {
+                    dynamicQrisString?.let { QrisBitmapHelper.renderQrBitmap(it, 520) }
+                }
+
+                if (dynamicQrisBitmap != null || !state.paymentSettings.qrisImageUrl.isNullOrBlank() || !state.paymentSettings.bankAccountInfo.isNullOrBlank()) {
+                    RukuninCard(
+                        borderColor = if (dynamicQrisBitmap != null) RukuninColors.SecondaryGreen else RukuninColors.HairlineBorder,
+                    ) {
                         RukuninStatusChip(
-                            label = "Kanal Pembayaran Resmi RT",
-                            icon = Icons.Rounded.QrCode2,
+                            label = if (dynamicQrisBitmap != null) "QRIS Dinamis · Nominal Otomatis" else "Kanal Pembayaran Resmi RT",
+                            icon = if (dynamicQrisBitmap != null) Icons.Rounded.Bolt else Icons.Rounded.QrCode2,
                             containerColor = RukuninColors.PrimaryTint,
                             contentColor = RukuninColors.ForestGreen,
                         )
                         Spacer(Modifier.height(10.dp))
-                        if (!state.paymentSettings.qrisImageUrl.isNullOrBlank()) {
+                        if (dynamicQrisBitmap != null && dynamicQrisString != null) {
+                            val merchantTitle = state.paymentSettings.qrisLabel?.takeIf { it.isNotBlank() }
+                                ?: qrisMeta?.merchantName
+                                ?: "QRIS Kas RT"
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color.White, RoundedCornerShape(16.dp))
+                                    .border(1.dp, RukuninColors.HairlineBorder, RoundedCornerShape(16.dp))
+                                    .padding(14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = merchantTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = RukuninColors.ForestGreen,
+                                )
+                                Text(
+                                    text = "Scan via DANA, GoPay, OVO, ShopeePay, atau m-Banking — nominal $activeQrisAmountFormatted langsung terisi otomatis.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = RukuninColors.MutedSlate,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Image(
+                                    bitmap = dynamicQrisBitmap.asImageBitmap(),
+                                    contentDescription = "Kode QRIS Dinamis RT",
+                                    modifier = Modifier.size(224.dp),
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = activeQrisAmountFormatted,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = RukuninColors.ForestGreen,
+                                )
+                                qrisMeta?.nmid?.let { nmid ->
+                                    Text("NMID: $nmid", style = MaterialTheme.typography.labelSmall, color = RukuninColors.MutedSlate)
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        val saved = QrisBitmapHelper.saveDynamicQrisCardToGallery(
+                                            context = context,
+                                            dynamicPayload = dynamicQrisString,
+                                            title = merchantTitle,
+                                            amountFormatted = activeQrisAmountFormatted,
+                                            nmid = qrisMeta?.nmid,
+                                            amountRawRupiah = activeQrisAmountRupiah,
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            if (saved) "QRIS Dinamis ($activeQrisAmountFormatted) tersimpan di Galeri!" else "Gagal menyimpan QR ke Galeri.",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.size(6.dp))
+                                    Text("Simpan QR Dinamis ke Galeri")
+                                }
+                            }
+                        } else if (!state.paymentSettings.qrisImageUrl.isNullOrBlank()) {
                             DataUrlImage(
                                 dataUrl = state.paymentSettings.qrisImageUrl,
                                 contentDescription = "Kode QRIS RT",
@@ -324,7 +420,7 @@ fun BillingPaymentRoute(
                             }
                         }
                         state.paymentSettings.bankAccountInfo?.let { bank ->
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text("Rekening Transfer: $bank", style = MaterialTheme.typography.bodyMedium, color = RukuninColors.MutedSlate)
                         }
                     }

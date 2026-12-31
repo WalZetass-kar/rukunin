@@ -573,6 +573,7 @@ private fun ResidentPortalResponseDto.toDomain() = ResidentPortalData(
         qrisImageUrl = paymentSettings.qrisImageUrl,
         qrisLabel = paymentSettings.qrisLabel,
         bankAccountInfo = paymentSettings.bankAccountInfo,
+        qrisPayload = paymentSettings.qrisPayload,
     ),
     totalBalance = aggregateFinance.totalBalance,
     totalIncome = aggregateFinance.totalIncome,

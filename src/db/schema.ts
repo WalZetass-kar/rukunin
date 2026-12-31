@@ -40,6 +40,7 @@ export const tenants = pgTable('tenants', {
     .notNull(),
   qrisImageUrl: text('qris_image_url'),
   qrisLabel: varchar('qris_label', { length: 120 }),
+  qrisPayload: text('qris_payload'),
   bankAccountInfo: text('bank_account_info'),
   logoUrl: text('logo_url'),
   status: varchar('status', { length: 20 }).default('active').notNull(),

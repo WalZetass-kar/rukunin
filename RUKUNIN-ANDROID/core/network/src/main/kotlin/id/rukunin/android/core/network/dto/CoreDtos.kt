@@ -185,6 +185,7 @@ data class PaymentMutationResponseDto(
 data class PaymentSettingsDto(
     val qrisImageUrl: String? = null,
     val qrisLabel: String? = null,
+    val qrisPayload: String? = null,
     val bankAccountInfo: String? = null,
 )
 
