@@ -2,6 +2,7 @@ package id.rukunin.android.data.authentication
 
 import id.rukunin.android.core.common.AppError
 import id.rukunin.android.core.common.AppResult
+import id.rukunin.android.core.common.map
 import id.rukunin.android.core.database.dao.CoreCacheDao
 import id.rukunin.android.core.database.entity.CachedUser
 import id.rukunin.android.core.network.ApiCallExecutor
