@@ -20,6 +20,51 @@ data class LoginRequestDto(
 )
 
 @Serializable
+data class LoginByMemberRequestDto(
+    val tenantId: String,
+    val userId: String,
+    val password: String,
+)
+
+@Serializable
+data class ChangePasswordRequestDto(
+    val currentPassword: String,
+    val newPassword: String,
+)
+
+@Serializable
+data class ChangePasswordResponseDto(
+    val ok: Boolean = true,
+    val message: String = "Kata sandi berhasil diperbarui.",
+)
+
+@Serializable
+data class LoginDirectoryTenantDto(
+    val id: String,
+    val name: String,
+    val district: String? = null,
+    val city: String? = null,
+)
+
+@Serializable
+data class LoginDirectoryTenantsResponseDto(
+    val tenants: List<LoginDirectoryTenantDto> = emptyList(),
+)
+
+@Serializable
+data class LoginDirectoryMemberDto(
+    val userId: String,
+    val fullName: String,
+    val houseCode: String? = null,
+)
+
+@Serializable
+data class LoginDirectoryMembersResponseDto(
+    val total: Int = 0,
+    val members: List<LoginDirectoryMemberDto> = emptyList(),
+)
+
+@Serializable
 data class RegisterRequestDto(
     val email: String,
     val password: String,

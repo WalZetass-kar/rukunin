@@ -5,6 +5,7 @@ import id.rukunin.android.core.common.AppError
 import id.rukunin.android.core.common.AppResult
 import id.rukunin.android.domain.model.AuthSession
 import id.rukunin.android.domain.model.UserProfile
+import id.rukunin.android.domain.repository.AuthRepository
 import id.rukunin.android.domain.usecase.DemoLoginUseCase
 import id.rukunin.android.domain.usecase.LoginUseCase
 import id.rukunin.android.domain.usecase.RegisterUseCase
@@ -29,6 +30,7 @@ class AuthViewModelTest {
     private val loginUseCase: LoginUseCase = mockk()
     private val registerUseCase: RegisterUseCase = mockk()
     private val demoLoginUseCase: DemoLoginUseCase = mockk()
+    private val authRepository: AuthRepository = mockk(relaxed = true)
 
     @Before
     fun setup() {
@@ -50,7 +52,7 @@ class AuthViewModelTest {
             pendingJoinRequests = emptyList(),
         )
         coEvery { demoLoginUseCase("rt_chair") } returns AppResult.Success(session)
-        val vm = AuthViewModel(loginUseCase, registerUseCase, demoLoginUseCase)
+        val vm = AuthViewModel(loginUseCase, registerUseCase, demoLoginUseCase, authRepository)
 
         vm.effects.test {
             vm.onAction(AuthUiAction.DemoLogin("rt_chair"))
@@ -66,7 +68,8 @@ class AuthViewModelTest {
         coEvery { loginUseCase("a@b.com", "bad") } returns AppResult.Failure(
             AppError.UnauthorizedSession("Email atau kata sandi salah."),
         )
-        val vm = AuthViewModel(loginUseCase, registerUseCase, demoLoginUseCase)
+        val vm = AuthViewModel(loginUseCase, registerUseCase, demoLoginUseCase, authRepository)
+        vm.onAction(AuthUiAction.SwitchLoginMethod(LoginMethod.EMAIL))
         vm.onAction(AuthUiAction.UpdateEmail("a@b.com"))
         vm.onAction(AuthUiAction.UpdatePassword("bad"))
         vm.onAction(AuthUiAction.Submit)

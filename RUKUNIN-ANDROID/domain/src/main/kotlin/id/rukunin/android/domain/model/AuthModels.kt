@@ -86,3 +86,21 @@ data class InvitationPreview(
     val district: String?,
     val city: String?,
 )
+
+data class LoginDirectoryTenant(
+    val id: String,
+    val name: String,
+    val district: String?,
+    val city: String?,
+)
+
+data class LoginDirectoryMember(
+    val userId: String,
+    val fullName: String,
+    val houseCode: String?,
+)
+
+data class LoginDirectoryMemberPage(
+    val total: Int,
+    val members: List<LoginDirectoryMember>,
+)

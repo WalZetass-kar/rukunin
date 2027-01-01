@@ -8,6 +8,7 @@ import id.rukunin.android.core.common.QrisDynamicConverter
 import id.rukunin.android.core.location.LocationTracker
 import id.rukunin.android.domain.model.PaymentSettings
 import id.rukunin.android.domain.model.UserRole
+import id.rukunin.android.domain.repository.AuthRepository
 import id.rukunin.android.domain.repository.PaymentRepository
 import id.rukunin.android.domain.repository.ResidentRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,10 @@ data class ProfileUiState(
     val houseLongitude: Double? = null,
     val isLocatingHouse: Boolean = false,
     val isSaving: Boolean = false,
+    val currentPassword: String = "",
+    val newPassword: String = "",
+    val confirmPassword: String = "",
+    val isChangingPassword: Boolean = false,
     val message: String? = null,
     val errorMessage: String? = null,
 )
@@ -36,6 +41,7 @@ data class ProfileUiState(
 class ProfileViewModel @Inject constructor(
     private val residentRepository: ResidentRepository,
     private val paymentRepository: PaymentRepository,
+    private val authRepository: AuthRepository,
     private val locationTracker: LocationTracker,
 ) : ViewModel() {
 
@@ -82,6 +88,42 @@ class ProfileViewModel @Inject constructor(
 
     fun updateFullName(v: String) = _uiState.update { it.copy(fullName = v, errorMessage = null, message = null) }
     fun updatePhone(v: String) = _uiState.update { it.copy(phone = v, errorMessage = null, message = null) }
+    fun updateCurrentPassword(v: String) = _uiState.update { it.copy(currentPassword = v, errorMessage = null, message = null) }
+    fun updateNewPassword(v: String) = _uiState.update { it.copy(newPassword = v, errorMessage = null, message = null) }
+    fun updateConfirmPassword(v: String) = _uiState.update { it.copy(confirmPassword = v, errorMessage = null, message = null) }
+
+    fun changePassword() {
+        val s = _uiState.value
+        if (s.currentPassword.isBlank() || s.newPassword.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Kata sandi lama dan kata sandi baru wajib diisi.") }
+            return
+        }
+        if (s.newPassword.length < 6) {
+            _uiState.update { it.copy(errorMessage = "Kata sandi baru minimal 6 karakter.") }
+            return
+        }
+        if (s.newPassword != s.confirmPassword) {
+            _uiState.update { it.copy(errorMessage = "Konfirmasi kata sandi baru tidak cocok.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isChangingPassword = true, errorMessage = null, message = null) }
+            when (val res = authRepository.changePassword(s.currentPassword, s.newPassword)) {
+                is AppResult.Success -> _uiState.update {
+                    it.copy(
+                        isChangingPassword = false,
+                        currentPassword = "",
+                        newPassword = "",
+                        confirmPassword = "",
+                        message = res.data,
+                    )
+                }
+                is AppResult.Failure -> _uiState.update {
+                    it.copy(isChangingPassword = false, errorMessage = res.error.message)
+                }
+            }
+        }
+    }
     fun updateQrisImage(dataUrl: String) = _uiState.update { it.copy(qrisImageUrl = dataUrl, errorMessage = null) }
     fun updateQrisFromDecodedUpload(dataUrl: String, decoded: QrisDynamicConverter.NormalizedQris?) {
         _uiState.update { cur ->

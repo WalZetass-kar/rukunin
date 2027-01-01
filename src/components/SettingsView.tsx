@@ -7,6 +7,7 @@ import { formatDateTimeId, ROLE_LABELS } from '../lib/format.ts';
 import { QrisSettingsCard } from './QrisSettingsCard.tsx';
 import { BackupArchivePanel } from './BackupArchivePanel.tsx';
 import { SignaturePadCard } from './SignatureManager.tsx';
+import { ChangePasswordCard } from './ChangePasswordCard.tsx';
 import { ConfirmDialog, EmptyState, FloatingToast, Modal, MoneyDisplay, StatusLabel } from './UIPrimitives.tsx';
 
 export type SettingsSubTab = 'general' | 'fees' | 'invitations' | 'members' | 'audit' | 'backup';
@@ -770,6 +771,8 @@ export const SettingsView: React.FC<{
           />
 
           <SignaturePadCard />
+
+          <ChangePasswordCard />
         </div>
       )}
 

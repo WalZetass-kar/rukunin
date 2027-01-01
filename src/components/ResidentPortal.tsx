@@ -49,6 +49,7 @@ import { InventoryView } from './InventoryView.tsx';
 import { NotificationBell } from './NotificationBell.tsx';
 import { QuickActionFab } from './QuickActionFab.tsx';
 import { DynamicQrisCard } from './DynamicQrisCard.tsx';
+import { ChangePasswordCard } from './ChangePasswordCard.tsx';
 import { SiagaWorkspace } from './siaga/SiagaWorkspace.tsx';
 import type { SiagaSubTab } from './siaga/types.ts';
 import { getClientSosWindowStatus } from './siaga/types.ts';
@@ -1600,6 +1601,8 @@ export const ResidentPortal: React.FC<{
                     </div>
                   </form>
                 </div>
+
+                <ChangePasswordCard />
 
                 {data.resident && (
                   <div className="w-full rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">

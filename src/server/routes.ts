@@ -250,6 +250,235 @@ apiRouter.post('/auth/login', async (req, res) => {
   }
 });
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Public login directory: list active non-demo RT tenants (privacy-safe: name, district, city only)
+apiRouter.get('/public/login-directory/tenants', async (req, res) => {
+  try {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`public:dir:tenants:${ip}`, 60, 60_000)) {
+      throw new DomainError(429, 'RATE_LIMITED', 'Terlalu banyak permintaan. Coba lagi sebentar.');
+    }
+
+    const rows = await db
+      .select({
+        id: tenants.id,
+        name: tenants.name,
+        tenantCode: tenants.tenantCode,
+        district: tenants.district,
+        city: tenants.city,
+      })
+      .from(tenants)
+      .where(eq(tenants.status, 'active'));
+
+    const publicTenants = rows
+      .filter((t) => !isDemoTenantRecord(t))
+      .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        district: t.district,
+        city: t.city,
+      }));
+
+    res.json({ tenants: publicTenants });
+  } catch (error) {
+    handleError(res, error, 'Gagal memuat daftar lingkungan RT.');
+  }
+});
+
+// Public login directory: search active members in a chosen RT (privacy-safe: ONLY userId, fullName, houseCode — no email/phone/NIK)
+apiRouter.get('/public/login-directory/tenants/:tenantId/members', async (req, res) => {
+  try {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`public:dir:members:${ip}`, 90, 60_000)) {
+      throw new DomainError(429, 'RATE_LIMITED', 'Terlalu banyak pencarian. Tunggu sebentar.');
+    }
+
+    const tenantId = String(req.params.tenantId || '').trim();
+    if (!UUID_RE.test(tenantId)) {
+      throw new DomainError(400, 'INVALID_TENANT_ID', 'ID lingkungan RT tidak valid.');
+    }
+
+    const [tenantRow] = await db
+      .select({
+        id: tenants.id,
+        name: tenants.name,
+        tenantCode: tenants.tenantCode,
+        status: tenants.status,
+      })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId))
+      .limit(1);
+
+    if (!tenantRow || tenantRow.status !== 'active' || isDemoTenantRecord(tenantRow)) {
+      throw new DomainError(404, 'TENANT_NOT_FOUND', 'Lingkungan RT tidak ditemukan atau belum aktif.');
+    }
+
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+
+    const memberRows = await db
+      .select({
+        userId: users.id,
+        fullName: users.fullName,
+        isPlatformAdmin: users.isPlatformAdmin,
+      })
+      .from(memberships)
+      .innerJoin(users, eq(memberships.userId, users.id))
+      .where(
+        and(
+          eq(memberships.tenantId, tenantId),
+          eq(memberships.status, 'active'),
+          eq(users.isActive, true),
+        ),
+      );
+
+    const residentHouseRows = await db
+      .select({
+        userId: residents.userId,
+        houseCode: households.houseCode,
+      })
+      .from(residents)
+      .innerJoin(households, eq(residents.householdId, households.id))
+      .where(and(eq(residents.tenantId, tenantId), eq(residents.status, 'active')));
+
+    const houseByUser = new Map<string, string>();
+    for (const r of residentHouseRows) {
+      if (r.userId && r.houseCode && !houseByUser.has(r.userId)) {
+        houseByUser.set(r.userId, r.houseCode);
+      }
+    }
+
+    const filtered = memberRows
+      .filter((m) => !m.isPlatformAdmin)
+      .map((m) => ({
+        userId: m.userId,
+        fullName: m.fullName,
+        houseCode: houseByUser.get(m.userId) ?? null,
+      }))
+      .filter((m) => {
+        if (!q) return true;
+        return (
+          m.fullName.toLowerCase().includes(q) ||
+          (m.houseCode ?? '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
+
+    res.json({
+      total: filtered.length,
+      members: filtered.slice(0, 30),
+    });
+  } catch (error) {
+    handleError(res, error, 'Gagal memuat daftar warga RT.');
+  }
+});
+
+// Login by choosing RT + resident name + personal password
+apiRouter.post('/auth/login-by-member', async (req, res) => {
+  try {
+    const tenantId = typeof req.body?.tenantId === 'string' ? req.body.tenantId.trim() : '';
+    const userId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+    const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`auth:member:${ip}:${userId || 'anon'}`, 15, 15 * 60_000)) {
+      throw new DomainError(
+        429,
+        'RATE_LIMITED',
+        'Terlalu banyak percobaan masuk. Tunggu beberapa menit sebelum mencoba lagi.',
+      );
+    }
+
+    if (!UUID_RE.test(tenantId) || !UUID_RE.test(userId) || !rawPassword) {
+      throw new DomainError(400, 'MISSING_CREDENTIALS', 'Pilih lingkungan RT, nama warga, dan isi kata sandi.');
+    }
+
+    const [row] = await db
+      .select({
+        user: users,
+        tenantStatus: tenants.status,
+        membershipStatus: memberships.status,
+      })
+      .from(memberships)
+      .innerJoin(tenants, eq(memberships.tenantId, tenants.id))
+      .innerJoin(users, eq(memberships.userId, users.id))
+      .where(and(eq(memberships.tenantId, tenantId), eq(memberships.userId, userId)))
+      .limit(1);
+
+    if (
+      !row ||
+      row.tenantStatus !== 'active' ||
+      row.membershipStatus !== 'active' ||
+      !row.user.passwordHash ||
+      !verifyPassword(rawPassword, row.user.passwordHash)
+    ) {
+      throw new DomainError(401, 'INVALID_CREDENTIALS', 'Kata sandi salah atau akun tidak terdaftar di RT tersebut.');
+    }
+
+    if (!row.user.isActive) {
+      throw new DomainError(403, 'ACCOUNT_DISABLED', 'Akun dinonaktifkan oleh pengurus.');
+    }
+
+    const token = signLocalToken(row.user);
+    setMediaAuthCookie(res, req, row.user.id);
+    res.json({
+      token,
+      user: {
+        id: row.user.id,
+        uid: row.user.uid,
+        email: row.user.email,
+        fullName: row.user.fullName,
+        phone: row.user.phone,
+      },
+    });
+  } catch (error) {
+    handleError(res, error, 'Gagal masuk sebagai warga RT.');
+  }
+});
+
+// Change own password (for residents/officers replacing default password123 or updating personal password)
+apiRouter.post('/auth/change-password', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const dbUser = req.dbUser!;
+    if (isDemoUserAccount(dbUser)) {
+      throw new DomainError(403, 'DEMO_READ_ONLY', 'Akun demo bersifat hanya-baca dan tidak dapat mengubah kata sandi.');
+    }
+
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`auth:chpwd:${dbUser.id}:${ip}`, 10, 15 * 60_000)) {
+      throw new DomainError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan ubah kata sandi. Tunggu sebentar.');
+    }
+
+    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!currentPassword || !newPassword) {
+      throw new DomainError(400, 'MISSING_PASSWORD', 'Kata sandi lama dan kata sandi baru wajib diisi.');
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      throw new DomainError(400, 'WEAK_PASSWORD', 'Kata sandi baru harus antara 6 hingga 128 karakter.');
+    }
+    if (currentPassword === newPassword) {
+      throw new DomainError(400, 'SAME_PASSWORD', 'Kata sandi baru harus berbeda dari kata sandi lama.');
+    }
+
+    const [userRow] = await db.select().from(users).where(eq(users.id, dbUser.id)).limit(1);
+    if (!userRow || !userRow.passwordHash || !verifyPassword(currentPassword, userRow.passwordHash)) {
+      throw new DomainError(401, 'INVALID_CURRENT_PASSWORD', 'Kata sandi saat ini tidak sesuai.');
+    }
+
+    await db
+      .update(users)
+      .set({ passwordHash: hashPassword(newPassword) })
+      .where(eq(users.id, dbUser.id));
+
+    res.json({ ok: true, message: 'Kata sandi berhasil diperbarui.' });
+  } catch (error) {
+    handleError(res, error, 'Gagal memperbarui kata sandi.');
+  }
+});
+
 apiRouter.post('/auth/logout', (req, res) => {
   clearMediaAuthCookie(res, req);
   res.json({ ok: true });

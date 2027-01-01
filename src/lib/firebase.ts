@@ -218,11 +218,58 @@ async function postLocalAuth(path: string, payload: Record<string, unknown>) {
   return session.user;
 }
 
+export interface LoginDirectoryTenant {
+  id: string;
+  name: string;
+  district: string | null;
+  city: string | null;
+}
+
+export interface LoginDirectoryMember {
+  userId: string;
+  fullName: string;
+  houseCode: string | null;
+}
+
+export async function fetchLoginDirectoryTenants(): Promise<LoginDirectoryTenant[]> {
+  const res = await fetch('/api/v1/public/login-directory/tenants');
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || 'Gagal memuat daftar lingkungan RT.');
+  }
+  return Array.isArray(data.tenants) ? data.tenants : [];
+}
+
+export async function fetchLoginDirectoryMembers(
+  tenantId: string,
+  query = '',
+): Promise<{ total: number; members: LoginDirectoryMember[] }> {
+  const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+  const res = await fetch(`/api/v1/public/login-directory/tenants/${encodeURIComponent(tenantId)}/members${qs}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || 'Gagal memuat daftar warga.');
+  }
+  return {
+    total: Number(data.total) || 0,
+    members: Array.isArray(data.members) ? data.members : [],
+  };
+}
+
 export const signInWithEmail = (email: string, password: string) =>
   postLocalAuth('/api/v1/auth/login', { email, password });
 
+export const signInByMember = (tenantId: string, userId: string, password: string) =>
+  postLocalAuth('/api/v1/auth/login-by-member', { tenantId, userId, password });
+
 export const registerWithEmail = (email: string, password: string, fullName: string) =>
   postLocalAuth('/api/v1/auth/register', { email, password, fullName });
+
+export const changeOwnPassword = (currentPassword: string, newPassword: string) =>
+  apiJson<{ ok: boolean; message: string }>('/api/v1/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
 
 export const loginLocalDemo = (
   role: 'rt_chair' | 'treasurer' | 'resident' = 'rt_chair',

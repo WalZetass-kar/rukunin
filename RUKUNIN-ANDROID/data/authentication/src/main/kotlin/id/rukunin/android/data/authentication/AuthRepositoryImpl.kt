@@ -7,9 +7,11 @@ import id.rukunin.android.core.database.entity.CachedUser
 import id.rukunin.android.core.network.ApiCallExecutor
 import id.rukunin.android.core.network.api.RukuninAuthApi
 import id.rukunin.android.core.network.dto.AuthMeResponseDto
+import id.rukunin.android.core.network.dto.ChangePasswordRequestDto
 import id.rukunin.android.core.network.dto.CreateTenantRequestDto
 import id.rukunin.android.core.network.dto.DemoLoginRequestDto
 import id.rukunin.android.core.network.dto.InvitationPreviewDto
+import id.rukunin.android.core.network.dto.LoginByMemberRequestDto
 import id.rukunin.android.core.network.dto.LoginRequestDto
 import id.rukunin.android.core.network.dto.MembershipDto
 import id.rukunin.android.core.network.dto.RegisterRequestDto
@@ -19,6 +21,9 @@ import id.rukunin.android.core.security.SessionVault
 import id.rukunin.android.domain.model.AuthSession
 import id.rukunin.android.domain.model.InvitationPreview
 import id.rukunin.android.domain.model.LinkedResident
+import id.rukunin.android.domain.model.LoginDirectoryMember
+import id.rukunin.android.domain.model.LoginDirectoryMemberPage
+import id.rukunin.android.domain.model.LoginDirectoryTenant
 import id.rukunin.android.domain.model.PendingJoinRequest
 import id.rukunin.android.domain.model.PendingTenant
 import id.rukunin.android.domain.model.TenantMembership
@@ -49,6 +54,56 @@ class AuthRepositoryImpl @Inject constructor(
             is AppResult.Failure -> tokenRes
         }
     }
+
+    override suspend fun loginByMember(tenantId: String, userId: String, password: String): AppResult<AuthSession> {
+        val tokenRes = executor.execute {
+            authApi.loginByMember(LoginByMemberRequestDto(tenantId = tenantId, userId = userId, password = password))
+        }
+        return when (tokenRes) {
+            is AppResult.Success -> {
+                sessionVault.saveAuthToken(tokenRes.data.token)
+                sessionVault.saveActiveTenantId(tenantId)
+                fetchCurrentSession()
+            }
+            is AppResult.Failure -> tokenRes
+        }
+    }
+
+    override suspend fun getLoginDirectoryTenants(): AppResult<List<LoginDirectoryTenant>> =
+        executor.execute { authApi.getLoginDirectoryTenants() }.map { resp ->
+            resp.tenants.map {
+                LoginDirectoryTenant(
+                    id = it.id,
+                    name = it.name,
+                    district = it.district,
+                    city = it.city,
+                )
+            }
+        }
+
+    override suspend fun getLoginDirectoryMembers(
+        tenantId: String,
+        query: String,
+    ): AppResult<LoginDirectoryMemberPage> =
+        executor.execute {
+            authApi.getLoginDirectoryMembers(tenantId = tenantId, query = query.trim().ifEmpty { null })
+        }.map { resp ->
+            LoginDirectoryMemberPage(
+                total = resp.total,
+                members = resp.members.map {
+                    LoginDirectoryMember(
+                        userId = it.userId,
+                        fullName = it.fullName,
+                        houseCode = it.houseCode,
+                    )
+                },
+            )
+        }
+
+    override suspend fun changePassword(currentPassword: String, newPassword: String): AppResult<String> =
+        executor.execute {
+            authApi.changePassword(ChangePasswordRequestDto(currentPassword, newPassword))
+        }.map { it.message }
 
     override suspend fun register(
         email: String,

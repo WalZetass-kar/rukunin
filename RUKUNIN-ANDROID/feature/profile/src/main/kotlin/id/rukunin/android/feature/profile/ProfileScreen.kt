@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Save
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -282,6 +284,50 @@ fun ProfileEditContent(
                 leadingIcon = Icons.Rounded.Save,
                 isLoading = state.isSaving,
                 onClick = { viewModel.saveProfile(onRefreshSession) },
+            )
+        }
+
+        RukuninCard {
+            Text("Ubah Kata Sandi Akun", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Ganti kata sandi bawaan (misal password123) dengan kata sandi pribadi Anda agar akun tetap aman.",
+                style = MaterialTheme.typography.labelSmall,
+                color = RukuninColors.MutedSlate,
+            )
+            Spacer(Modifier.height(10.dp))
+            RukuninTextField(
+                value = state.currentPassword,
+                onValueChange = viewModel::updateCurrentPassword,
+                label = "Kata Sandi Saat Ini",
+                placeholder = "Contoh: password123",
+                required = true,
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            Spacer(Modifier.height(8.dp))
+            RukuninTextField(
+                value = state.newPassword,
+                onValueChange = viewModel::updateNewPassword,
+                label = "Kata Sandi Baru",
+                placeholder = "Minimal 6 karakter",
+                required = true,
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            Spacer(Modifier.height(8.dp))
+            RukuninTextField(
+                value = state.confirmPassword,
+                onValueChange = viewModel::updateConfirmPassword,
+                label = "Ulangi Kata Sandi Baru",
+                placeholder = "Ketik ulang kata sandi baru",
+                required = true,
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            Spacer(Modifier.height(12.dp))
+            RukuninPrimaryButton(
+                text = "Simpan Kata Sandi Baru",
+                leadingIcon = Icons.Rounded.Key,
+                isLoading = state.isChangingPassword,
+                onClick = viewModel::changePassword,
             )
         }
 
